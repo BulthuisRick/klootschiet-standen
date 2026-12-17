@@ -11,10 +11,12 @@
     --line: rgba(255, 255, 255, .18);
     --text: #ffffff;
     --muted: rgba(255, 255, 255, .7);
-    --accent: #f5b301;
-    --accent-text: #1a1300;
+    --accent: #007128;
+    --accent-text: #ffffff;
+    --highlight: #77e06d;
     --slide-seconds: 15s;
     --banner-height: 10vh;
+    --accent-row: rgba(0, 113, 40, .75);
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html { background: var(--bg); }
@@ -36,7 +38,7 @@
 
   .title { display: flex; align-items: baseline; gap: 2vw; margin-bottom: calc(var(--row-font) * .35); }
   .title h1 { font-size: calc(var(--row-font) * 1.5); font-weight: 700; }
-  .title .group { font-size: calc(var(--row-font) * .9); color: var(--accent); text-transform: uppercase; letter-spacing: .12em; font-weight: 600; }
+  .title .group { font-size: calc(var(--row-font) * .9); color: var(--highlight); text-transform: uppercase; letter-spacing: .12em; font-weight: 600; }
 
   table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
   th { font-size: calc(var(--row-font) * .55); font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .08em;
@@ -48,14 +50,13 @@
   td.team { text-align: left; }
   td.points { font-weight: 700; }
   td.small { color: var(--muted); width: 8%; }
-  tr.club td { background: var(--accent); color: var(--accent-text); font-weight: 700; border-bottom-color: var(--accent); }
-  tr.club td:first-child { border-radius: 1vh 0 0 1vh; }
-  tr.club td:last-child { border-radius: 0 1vh 1vh 0; }
+  tr.club td { background: var(--accent-row); color: var(--accent-text); font-weight: 700; }
+  tr.club td:first-child { box-shadow: inset .6vh 0 0 var(--highlight); color: var(--highlight); }
 
   footer { padding: 1vh 5vw 1.5vh; display: flex; align-items: center; gap: 2vw; }
   .dots { display: flex; gap: .8vw; }
   .dot { width: 1.2vh; height: 1.2vh; border-radius: 50%; background: var(--line); transition: background .4s; }
-  .dot.active { background: var(--accent); }
+  .dot.active { background: var(--highlight); }
   .progress { flex: 1; height: .5vh; background: var(--line); border-radius: 1vh; overflow: hidden; }
   .progress div { height: 100%; width: 0; background: var(--muted); }
   .progress div.run { width: 100%; transition: width var(--slide-seconds) linear; }
@@ -189,6 +190,8 @@ async function loadConfig() {
   if (config.text) root.setProperty("--text", config.text);
   if (config.accent) root.setProperty("--accent", config.accent);
   if (config.accentText) root.setProperty("--accent-text", config.accentText);
+  if (config.highlight) root.setProperty("--highlight", config.highlight);
+  root.setProperty("--accent-row", withOpacity(config.accent || "#007128", config.accentOpacity ?? 0.75));
   if (config.overlay || config.overlayOpacity !== undefined) {
     root.setProperty("--overlay", withOpacity(config.overlay || "#000000", config.overlayOpacity ?? 0.6));
   }

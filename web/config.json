@@ -4,6 +4,8 @@
   "overlayOpacity": 0.6,
   "background": "#141414",
   "text": "#ffffff",
-  "accent": "#f5b301",
-  "accentText": "#1a1300"
+  "accent": "#007128",
+  "accentOpacity": 0.75,
+  "accentText": "#ffffff",
+  "highlight": "#77e06d"
 }

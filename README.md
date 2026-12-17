@@ -46,10 +46,10 @@ De kleuren staan in `web/config.json`:
 | `overlayOpacity` | hoe dekkend die laag is: 0 = alleen foto, 1 = geen foto zichtbaar | `0.6` |
 | `background` | achtergrondkleur zonder foto | `#141414` |
 | `text` | tekstkleur | `#ffffff` |
-| `accent` | kleur van jullie rij, klassenaam en balkrand | `#f5b301` |
-| `accentText` | tekstkleur in jullie rij | `#1a1300` |
-
-Bijvoorbeeld groen als clubkleur: `"accent": "#007128", "accentText": "#ffffff"`.
+| `accent` | kleur van jullie rij en de rand van de reclamebalk (Toekomst-groen) | `#007128` |
+| `accentOpacity` | hoe dekkend jullie rij is | `0.75` |
+| `accentText` | tekstkleur in jullie rij | `#ffffff` |
+| `highlight` | lichte kleur voor het streepje voor jullie rij, de klassegroep en de bolletjes | `#77e06d` |
 
 Lange klassen worden vanzelf passend gemaakt: de tekst wordt kleiner tot alle teams op het scherm passen.
 
