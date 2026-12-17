@@ -86,6 +86,21 @@ python3 server.py      # Windows: py server.py
 ```
 Open daarna http://localhost:8080
 
+## Automatische tests
+
+```sh
+python3 -m unittest discover -s tests      # Windows: py -m unittest discover -s tests
+```
+
+- `tests/test_server.py` test de server zonder internet: nkbuitslagen.nl en kvdetoekomst.nl worden nagebootst (`tests/fakesite.py`).
+- `tests/test_page.py` draait `web/index.html` in headless Chrome (of Edge) tegen nepgegevens en controleert wat er op het scherm komt:
+  dia's, pijltjes, tekstgrootte, reclamebalk, kleuren en het herladen na een update. Chrome spoelt de tijd door, dus minuten diashow duren een seconde.
+  Staat er geen Chrome of Edge op de pc, dan worden deze tests overgeslagen (of zet `CHROME` op het pad van de browser).
+- Ook `web/config.json` en `web/sponsors.json` worden gecontroleerd, zodat een tikfout niet ongemerkt op de tv komt.
+- Er is niets extra's nodig: alleen Python en een browser.
+
+GitHub draait de tests bij elke push (zie het tabblad *Actions*). Een rode test wordt wel naar de Pi gehaald: kijk dus na het pushen even of de tests groen zijn.
+
 ## Installeren op de Raspberry Pi (Raspberry Pi OS met desktop)
 
 ```sh
