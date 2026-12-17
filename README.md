@@ -86,6 +86,18 @@ python3 server.py      # Windows: py server.py
 ```
 Open daarna http://localhost:8080
 
+## Versie
+
+Rechtsonder op de tv staat de versie, bijvoorbeeld `v0.4`. Die rekent git zelf uit:
+de laatste tag `vX.Y` plus 0.1 voor elke pull request die daarna in `main` is gemerged (de commits binnen een PR tellen niet apart).
+
+Een grote stap, bijvoorbeeld naar 1.0, maak je met een tag op `main`:
+```sh
+git switch main && git pull
+git tag v1.0 && git push origin v1.0
+```
+De tv toont de nieuwe versie na de volgende merge (of na een herstart van de server); de PR daarna wordt `v1.1`.
+
 ## Automatische tests
 
 ```sh

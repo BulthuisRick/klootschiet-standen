@@ -6,7 +6,7 @@ DIR="$(cd "$(dirname "$0")" && pwd)"
 OWNER="$(stat -c %U "$DIR")"
 git_as_owner() { runuser -u "$OWNER" -- git -C "$DIR" "$@"; }
 
-git_as_owner fetch --quiet origin
+git_as_owner fetch --quiet --tags origin
 LOCAL="$(git_as_owner rev-parse HEAD)"
 REMOTE="$(git_as_owner rev-parse '@{u}')"
 [ "$LOCAL" = "$REMOTE" ] && exit 0

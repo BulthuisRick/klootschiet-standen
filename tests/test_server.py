@@ -2,6 +2,7 @@ import datetime
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import threading
@@ -369,6 +370,46 @@ class CodeVersionTest(unittest.TestCase):
             self.assertRegex(server.code_version(), r"^\d+\.\d+$")
 
 
+class VersionLabelTest(unittest.TestCase):
+    def label(self, described):
+        with mock.patch.object(server, "git", return_value=described) as git:
+            label = server.version_label()
+        self.assertIn("--first-parent", git.call_args.args, "only merges into main count, not the commits inside a PR")
+        return label
+
+    def test_every_merge_adds_a_tenth(self):
+        self.assertEqual(self.label("v0.1-0-g6f61581"), "0.1")
+        self.assertEqual(self.label("v0.1-3-g6f61581"), "0.4")
+        self.assertEqual(self.label("v0.9-1-g6f61581"), "0.10")
+
+    def test_new_major_tag_starts_over(self):
+        self.assertEqual(self.label("v1.0-2-g6f61581"), "1.2")
+
+    def test_unknown_tag_or_no_git(self):
+        self.assertEqual(self.label("v1.0rc-2-g6f61581"), "")
+        with mock.patch.object(server, "git", side_effect=FileNotFoundError("git")):
+            self.assertEqual(server.version_label(), "")
+
+    def test_real_git_repository(self):
+        repo = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, repo, ignore_errors=True)
+
+        def run(*args):
+            subprocess.run(["git", "-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", *args],
+                           check=True, capture_output=True)
+
+        run("init", "-q", "-b", "main")
+        run("commit", "-q", "--allow-empty", "-m", "start")
+        run("tag", "v0.1")
+        run("switch", "-q", "-c", "pr")
+        run("commit", "-q", "--allow-empty", "-m", "pr commit 1")
+        run("commit", "-q", "--allow-empty", "-m", "pr commit 2")
+        run("switch", "-q", "main")
+        run("merge", "-q", "--no-ff", "pr", "-m", "merge pr")
+        with mock.patch.object(server, "HERE", repo):
+            self.assertEqual(server.version_label(), "0.2", "a PR with two commits is one version step")
+
+
 class HandlerTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -411,9 +452,9 @@ class HandlerTest(unittest.TestCase):
         self.assertEqual(headers["Cache-Control"], "no-store")
 
     def test_version(self):
-        with mock.patch.object(server, "VERSION", "v42"):
+        with mock.patch.object(server, "VERSION", "abc123"), mock.patch.object(server, "VERSION_LABEL", "0.4"):
             status, headers, body = self.get("/api/version")
-        self.assertEqual((status, json.loads(body)), (200, {"version": "v42"}))
+        self.assertEqual((status, json.loads(body)), (200, {"version": "abc123", "label": "0.4"}))
         self.assertEqual(headers["Cache-Control"], "no-store")
 
     def test_image(self):

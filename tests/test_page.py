@@ -105,7 +105,7 @@ class PageTest(unittest.TestCase):
         self.news = mock.Mock(return_value=[])
         self.image = mock.Mock(return_value=PNG)
         for name, value in {"HERE": self.tmp, "get_standings": self.standings, "get_news": self.news,
-                            "get_image": self.image, "VERSION": "v1"}.items():
+                            "get_image": self.image, "VERSION": "v1", "VERSION_LABEL": "0.4"}.items():
             patcher = mock.patch.object(server, name, value)
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -155,6 +155,13 @@ class PageTest(unittest.TestCase):
         self.assertShows("Klootschieten · De Toekomst", dom)
         self.assertShows("Bijgewerkt 17-12-2026 10:00", dom)
         self.assertShows('<img class="logo"', dom)
+
+    def test_version_in_footer(self):
+        self.assertShows('<div class="version" id="version">v0.4</div>', self.page())
+
+    def test_no_version_without_git(self):
+        server.VERSION_LABEL = ""
+        self.assertShows('<div class="version" id="version"></div>', self.page())
 
     def test_logo_disappears_when_missing(self):
         self.image.side_effect = OSError("down")
