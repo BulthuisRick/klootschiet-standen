@@ -1,7 +1,9 @@
 name: Tests
 
+# Branch pushes are tested through their pull request, so each PR runs once.
 on:
   push:
+    branches: [main]
   pull_request:
 
 jobs:
