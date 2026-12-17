@@ -17,9 +17,14 @@
     --banner-height: 10vh;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  html, body { height: 100%; background: var(--bg); color: var(--text); overflow: hidden; cursor: none;
+  html { background: var(--bg); }
+  html, body { height: 100%; color: var(--text); overflow: hidden; cursor: none;
     display: flex; flex-direction: column;
     font-family: "Segoe UI", "Noto Sans", "DejaVu Sans", Arial, sans-serif; }
+
+  body { background:
+      linear-gradient(rgba(15, 27, 45, .80), rgba(15, 27, 45, .92)),
+      url("/background") center / cover no-repeat; }
 
   header { display: flex; align-items: baseline; justify-content: space-between; padding: 3.5vh 5vw 2vh; }
   .brand { font-size: 2.6vh; letter-spacing: .25em; text-transform: uppercase; color: var(--muted); }

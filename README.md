@@ -20,6 +20,7 @@ Bij een nieuw seizoen of als een team promoveert of degradeert hoef je niets aan
 | service (env) | `KL_CLUB`: begin van de teamnaam | `De Toekomst` |
 | service (env) | `KL_PORT` | `8080` |
 | service (env) | `KL_CACHE_SECONDS` | `600` |
+| service (env) | `KL_BACKGROUND`: URL van de achtergrondfoto (leeg = geen foto) | clubhuisfoto van kvdetoekomst.nl |
 | URL in `kiosk.sh` | `seconds`: seconden per dia | `15` |
 | URL in `kiosk.sh` | `refresh`: minuten tussen verversen | `10` |
 
@@ -27,6 +28,12 @@ Bij een nieuw seizoen of als een team promoveert of degradeert hoef je niets aan
 | URL in `kiosk.sh` | `bannerspeed`: snelheid reclamebalk (pixels per seconde) | `120` |
 
 Met de pijltjestoetsen ← → blader je handmatig.
+
+## Achtergrond
+
+Achter de standen staat de clubhuisfoto van de voorpagina van kvdetoekomst.nl, met een donkere laag erover.
+De foto zit niet in deze repo (hij is van de club en de repo is openbaar): de server downloadt hem één keer en bewaart hem in `cache/`.
+Kies je een andere foto via `KL_BACKGROUND`, verwijder dan `cache/background.img` zodat de nieuwe wordt opgehaald.
 
 ## Reclamebalk
 
