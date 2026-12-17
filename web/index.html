@@ -29,7 +29,6 @@
 
   header { display: flex; align-items: baseline; justify-content: space-between; padding: 3.5vh 5vw 2vh; }
   .brand { font-size: 2.6vh; letter-spacing: .25em; text-transform: uppercase; color: var(--muted); }
-  .clock { font-size: 3.2vh; font-variant-numeric: tabular-nums; color: var(--muted); }
 
   main { position: relative; flex: 1; min-height: 0; overflow: hidden; }
   .slide { position: absolute; inset: 0 5vw; opacity: 0; transform: translateX(3vw);
@@ -79,7 +78,6 @@
 <body>
 <header>
   <div class="brand" id="club"></div>
-  <div class="clock" id="clock"></div>
 </header>
 <main id="slides"><div class="message">Standen laden…</div></main>
 <footer>
@@ -263,18 +261,11 @@ async function loadSponsors() {
   fit();
 }
 
-function tick() {
-  document.getElementById("clock").textContent =
-    new Date().toLocaleString("nl-NL", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
-}
-
 document.addEventListener("keydown", e => {
   if (e.key === "ArrowRight") show(current + 1);
   if (e.key === "ArrowLeft") show(current - 1);
 });
 
-tick();
-setInterval(tick, 10 * 1000);
 loadConfig().then(load);
 loadSponsors();
 setInterval(loadSponsors, REFRESH_MINUTES * 60 * 1000);
