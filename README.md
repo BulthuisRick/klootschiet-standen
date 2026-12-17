@@ -20,6 +20,7 @@ Bij een nieuw seizoen of als een team promoveert of degradeert hoef je niets aan
 | service (env) | `KL_CLUB`: begin van de teamnaam | `De Toekomst` |
 | service (env) | `KL_PORT` | `8080` |
 | service (env) | `KL_CACHE_SECONDS` | `600` |
+| service (env) | `KL_NEWS_DAYS`: hoe oud nieuws mag zijn om in de balk te komen | `90` |
 | service (env) | `KL_BACKGROUND`: URL van de achtergrondfoto (leeg = geen foto) | clubhuisfoto van kvdetoekomst.nl |
 | URL in `kiosk.sh` | `seconds`: seconden per dia | `15` |
 | URL in `kiosk.sh` | `refresh`: minuten tussen verversen | `10` |
@@ -66,6 +67,8 @@ Onderaan loopt een balk met reclame die continu doorschuift. De inhoud staat in 
 ```
 
 - Per sponsor geef je `text`, `logo` of allebei.
+- Een regel met `news` toont automatisch de nieuwste berichten van kvdetoekomst.nl. `{titel}` wordt de titel van het bericht, `count` is het aantal berichten.
+  Berichten ouder dan 90 dagen (`KL_NEWS_DAYS`) worden overgeslagen; is er geen recent nieuws, dan komt de `fallback`-tekst in de balk.
 - Zet logo's in `web/logos/` (png, jpg of svg). Ze worden automatisch geschaald naar de hoogte van de balk.
 - Wijzigingen verschijnen binnen 10 minuten vanzelf, zonder herstart.
 - Is de lijst leeg (`[]`), dan verdwijnt de balk.

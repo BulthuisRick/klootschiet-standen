@@ -233,6 +233,18 @@ async function loadSponsors() {
     console.error("sponsors.json niet geladen", e);
     return;
   }
+  try {
+    const res = await fetch("/api/news", { cache: "no-store" });
+    const news = res.ok ? await res.json() : [];
+    sponsors = sponsors.flatMap(s => {
+      if (s.news === undefined) return [s];
+      if (!news.length) return s.fallback ? [{ text: s.fallback }] : [];
+      return news.slice(0, s.count || 1).map(title => ({ text: s.news.replace("{titel}", title) }));
+    });
+  } catch (e) {
+    console.error("nieuws niet geladen", e);
+    sponsors = sponsors.filter(s => s.news === undefined);
+  }
   const key = JSON.stringify(sponsors);
   if (key === lastSponsors) return;
   lastSponsors = key;

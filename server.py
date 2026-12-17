@@ -23,6 +23,11 @@ PAGES = [
     ("Junioren", "https://nkbuitslagen.nl/standen-junioren/"),
 ]
 USER_AGENT = "Mozilla/5.0 (X11; Linux) klootschiet-standen"
+NEWS_URL = os.environ.get(
+    "KL_NEWS_URL",
+    "https://www.kvdetoekomst.nl/wp-json/wp/v2/posts?per_page=3&_fields=date,title",
+)
+NEWS_MAX_DAYS = int(os.environ.get("KL_NEWS_DAYS", "90"))
 HERE = os.path.dirname(os.path.abspath(__file__))
 # Downloaded at runtime rather than committed: the photo belongs to the club, the repo is public.
 BACKGROUND_FILE = os.path.join(HERE, "cache", "background.img")
@@ -37,6 +42,7 @@ TABLE_RE = re.compile(
 NONCE_RE = re.compile(r'var rcm = \{.*?"nonce":"([a-f0-9]+)"')
 
 _cache = {"time": 0.0, "data": None}
+_news_cache = {"time": 0.0, "data": []}
 _lock = threading.Lock()
 
 
@@ -102,6 +108,25 @@ def get_standings():
         return _cache["data"]
 
 
+def get_news():
+    """Recent news titles from the club site; old news is left out so the banner never looks stale."""
+    with _lock:
+        if time.time() - _news_cache["time"] < CACHE_SECONDS or not NEWS_URL:
+            return _news_cache["data"]
+        try:
+            posts = json.loads(http(NEWS_URL))
+            cutoff = time.time() - NEWS_MAX_DAYS * 86400
+            _news_cache["data"] = [
+                html.unescape(p["title"]["rendered"]).strip()
+                for p in posts
+                if time.mktime(time.strptime(p["date"][:19], "%Y-%m-%dT%H:%M:%S")) >= cutoff
+            ]
+        except Exception as e:
+            print(f"Nieuws ophalen mislukt: {e}", flush=True)
+        _news_cache["time"] = time.time()
+        return _news_cache["data"]
+
+
 def get_background():
     with _lock:
         if not os.path.exists(BACKGROUND_FILE) and BACKGROUND_URL:
@@ -128,6 +153,14 @@ class Handler(SimpleHTTPRequestHandler):
             except Exception as e:
                 body = json.dumps({"error": str(e)}).encode()
                 self.send_response(502)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        if self.path.startswith("/api/news"):
+            body = json.dumps(get_news()).encode()
+            self.send_response(200)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
