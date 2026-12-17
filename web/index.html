@@ -6,11 +6,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   :root {
-    --bg: #0f1b2d;
-    --panel: #16263d;
-    --line: #22385a;
-    --text: #eef3fa;
-    --muted: #8fa3bf;
+    --bg: #141414;
+    --overlay: rgba(0, 0, 0, .6);
+    --line: rgba(255, 255, 255, .18);
+    --text: #ffffff;
+    --muted: rgba(255, 255, 255, .7);
     --accent: #f5b301;
     --accent-text: #1a1300;
     --slide-seconds: 15s;
@@ -22,9 +22,8 @@
     display: flex; flex-direction: column;
     font-family: "Segoe UI", "Noto Sans", "DejaVu Sans", Arial, sans-serif; }
 
-  body { background:
-      linear-gradient(rgba(15, 27, 45, .80), rgba(15, 27, 45, .92)),
-      url("/background") center / cover no-repeat; }
+  body { background: linear-gradient(var(--overlay), var(--overlay)), url("/background") center / cover no-repeat; }
+  body.no-photo { background: none; }
 
   header { display: flex; align-items: baseline; justify-content: space-between; padding: 3.5vh 5vw 2vh; }
   .brand { font-size: 2.6vh; letter-spacing: .25em; text-transform: uppercase; color: var(--muted); }
@@ -35,15 +34,16 @@
     transition: opacity .5s ease, transform .5s ease; }
   .slide.active { opacity: 1; transform: none; transition-delay: .5s; }
 
-  .title { display: flex; align-items: baseline; gap: 2vw; margin-bottom: 1.5vh; }
-  .title h1 { font-size: 6vh; font-weight: 700; }
-  .title .group { font-size: 3.6vh; color: var(--accent); text-transform: uppercase; letter-spacing: .12em; font-weight: 600; }
+  .title { display: flex; align-items: baseline; gap: 2vw; margin-bottom: calc(var(--row-font) * .35); }
+  .title h1 { font-size: calc(var(--row-font) * 1.5); font-weight: 700; }
+  .title .group { font-size: calc(var(--row-font) * .9); color: var(--accent); text-transform: uppercase; letter-spacing: .12em; font-weight: 600; }
 
   table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-  th { font-size: 2.2vh; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .08em;
-    padding: 0 1vw 1.2vh; text-align: center; border-bottom: 2px solid var(--line); }
+  th { font-size: calc(var(--row-font) * .55); font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .08em;
+    padding: 0 1vw calc(var(--row-font) * .3); text-align: center; border-bottom: 2px solid var(--line); }
   th.team { text-align: left; }
-  td { font-size: var(--row-font, 4vh); padding: var(--row-pad, 1.1vh) 1vw; text-align: center; border-bottom: 1px solid var(--line); }
+  .slide { --row-font: 4vh; }
+  td { font-size: var(--row-font); padding: calc(var(--row-font) * .25) 1vw; text-align: center; border-bottom: 1px solid var(--line); }
   td.pos { width: 7%; color: var(--muted); font-weight: 600; }
   td.team { text-align: left; }
   td.points { font-weight: 700; }
@@ -106,10 +106,6 @@ function esc(s) {
 }
 
 function renderSlide(cls) {
-  const n = cls.rows.length;
-  // Shrink rows for big classes so every team fits on screen.
-  const rowFont = Math.min(3.8, 42 / Math.max(n, 1));
-  const rowPad = Math.min(1, 10 / Math.max(n, 1));
   const rows = cls.rows.map(r => `
     <tr class="${r.club ? "club" : ""}">
       <td class="pos">${esc(r.pos)}</td>
@@ -122,7 +118,7 @@ function renderSlide(cls) {
       <td class="small">${esc(r.l03)}</td>
     </tr>`).join("");
   return `
-    <section class="slide" style="--row-font:${rowFont}vh;--row-pad:${rowPad}vh">
+    <section class="slide">
       <div class="title"><span class="group">${esc(cls.group)}</span><h1>${esc(cls.title)}</h1></div>
       <table>
         <thead><tr>
@@ -144,9 +140,27 @@ function render(data) {
   }
   slidesEl.innerHTML = data.classes.map(renderSlide).join("");
   dotsEl.innerHTML = data.classes.map(() => `<div class="dot"></div>`).join("");
+  fitSlides();
   if (current >= data.classes.length) current = 0;
   show(current);
 }
+
+const MAX_ROW_FONT = 4.5;
+const MIN_ROW_FONT = 1.5;
+
+// Largest text size (in vh) at which the whole table still fits, whatever the number of teams.
+function fitSlides() {
+  const available = slidesEl.clientHeight;
+  slidesEl.querySelectorAll(".slide").forEach(slide => {
+    let size = MAX_ROW_FONT;
+    slide.style.setProperty("--row-font", size + "vh");
+    while (size > MIN_ROW_FONT && slide.scrollHeight > available) {
+      size -= 0.1;
+      slide.style.setProperty("--row-font", size.toFixed(1) + "vh");
+    }
+  });
+}
+window.addEventListener("resize", fitSlides);
 
 function show(i) {
   const slides = slidesEl.querySelectorAll(".slide");
@@ -160,6 +174,32 @@ function show(i) {
   progressEl.classList.add("run");
   clearTimeout(timer);
   timer = setTimeout(() => show(current + 1), SLIDE_SECONDS * 1000);
+}
+
+async function loadConfig() {
+  let config = {};
+  try {
+    const res = await fetch("config.json", { cache: "no-store" });
+    if (res.ok) config = await res.json();
+  } catch (e) {
+    console.error("config.json niet geladen", e);
+  }
+  const root = document.documentElement.style;
+  if (config.background) root.setProperty("--bg", config.background);
+  if (config.text) root.setProperty("--text", config.text);
+  if (config.accent) root.setProperty("--accent", config.accent);
+  if (config.accentText) root.setProperty("--accent-text", config.accentText);
+  if (config.overlay || config.overlayOpacity !== undefined) {
+    root.setProperty("--overlay", withOpacity(config.overlay || "#000000", config.overlayOpacity ?? 0.6));
+  }
+  document.body.classList.toggle("no-photo", config.photo === false);
+}
+
+function withOpacity(hex, opacity) {
+  const h = hex.replace("#", "");
+  const full = h.length === 3 ? [...h].map(c => c + c).join("") : h;
+  const n = parseInt(full, 16);
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${opacity})`;
 }
 
 async function load() {
@@ -232,9 +272,10 @@ document.addEventListener("keydown", e => {
 
 tick();
 setInterval(tick, 10 * 1000);
-load();
+loadConfig().then(load);
 loadSponsors();
 setInterval(loadSponsors, REFRESH_MINUTES * 60 * 1000);
+setInterval(loadConfig, REFRESH_MINUTES * 60 * 1000);
 
 // Picks up a new page version after an update; only reloads when the server answers, so the kiosk never lands on an error page.
 const RELOAD_HOURS = Number(params.get("reload") || 6);

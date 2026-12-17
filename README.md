@@ -35,6 +35,24 @@ Achter de standen staat de clubhuisfoto van de voorpagina van kvdetoekomst.nl, m
 De foto zit niet in deze repo (hij is van de club en de repo is openbaar): de server downloadt hem één keer en bewaart hem in `cache/`.
 Kies je een andere foto via `KL_BACKGROUND`, verwijder dan `cache/background.img` zodat de nieuwe wordt opgehaald.
 
+## Kleuren
+
+De kleuren staan in `web/config.json`:
+
+| Sleutel | Betekenis | Standaard |
+|---|---|---|
+| `photo` | achtergrondfoto tonen (`true`/`false`) | `true` |
+| `overlay` | kleur van de laag over de foto | `#000000` |
+| `overlayOpacity` | hoe dekkend die laag is: 0 = alleen foto, 1 = geen foto zichtbaar | `0.6` |
+| `background` | achtergrondkleur zonder foto | `#141414` |
+| `text` | tekstkleur | `#ffffff` |
+| `accent` | kleur van jullie rij, klassenaam en balkrand | `#f5b301` |
+| `accentText` | tekstkleur in jullie rij | `#1a1300` |
+
+Bijvoorbeeld groen als clubkleur: `"accent": "#007128", "accentText": "#ffffff"`.
+
+Lange klassen worden vanzelf passend gemaakt: de tekst wordt kleiner tot alle teams op het scherm passen.
+
 ## Reclamebalk
 
 Onderaan loopt een balk met reclame die continu doorschuift. De inhoud staat in `web/sponsors.json`:
