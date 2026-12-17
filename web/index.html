@@ -73,7 +73,8 @@
   .progress { flex: 1; height: .5vh; background: var(--line); border-radius: 1vh; overflow: hidden; }
   .progress div { height: 100%; width: 0; background: var(--muted); }
   .progress div.run { width: 100%; transition: width var(--slide-seconds) linear; }
-  .updated { font-size: 1.8vh; color: var(--muted); white-space: nowrap; }
+  .updated, .version { font-size: 1.8vh; color: var(--muted); white-space: nowrap; }
+  .version { opacity: .6; }
 
   .banner { flex-shrink: 0; height: var(--banner-height); overflow: hidden;
     background: #fff; color: #111; display: none; align-items: center; border-top: .5vh solid var(--accent); }
@@ -99,6 +100,7 @@
   <div class="dots" id="dots"></div>
   <div class="progress"><div id="progress"></div></div>
   <div class="updated" id="updated"></div>
+  <div class="version" id="version"></div>
 </footer>
 <div class="banner" id="banner"><div class="banner-track" id="bannerTrack"></div></div>
 
@@ -337,15 +339,21 @@ setInterval(loadConfig, REFRESH_MINUTES * 60 * 1000);
 
 // Reload as soon as the server runs a new version, so an updated page is on screen within minutes.
 let pageVersion = null;
-setInterval(async () => {
+async function checkVersion() {
   try {
     const res = await fetch("/api/version", { cache: "no-store" });
     if (!res.ok) return;
-    const { version } = await res.json();
-    if (pageVersion === null) pageVersion = version;
-    else if (version !== pageVersion) location.reload();
+    const { version, label } = await res.json();
+    if (pageVersion === null) {
+      pageVersion = version;
+      document.getElementById("version").textContent = label ? "v" + label : "";
+    } else if (version !== pageVersion) {
+      location.reload();
+    }
   } catch (e) { /* server restarting, try next time */ }
-}, 60 * 1000);
+}
+checkVersion();
+setInterval(checkVersion, 60 * 1000);
 
 // Also reload now and then to keep the browser fresh; only when the server answers, so the kiosk never lands on an error page.
 const RELOAD_HOURS = Number(params.get("reload") || 6);

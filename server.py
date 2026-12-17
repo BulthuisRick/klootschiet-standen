@@ -49,16 +49,30 @@ IMAGE_TYPES = [
 ]
 
 
+def git(*args):
+    return subprocess.run(["git", "-C", HERE, *args], capture_output=True, text=True, check=True).stdout.strip()
+
+
 def code_version():
     """Changes with every update, so open pages know to reload."""
     try:
-        return subprocess.run(["git", "-C", HERE, "rev-parse", "HEAD"],
-                              capture_output=True, text=True, check=True).stdout.strip()
+        return git("rev-parse", "HEAD")
     except Exception:
         return str(time.time())
 
 
+def version_label():
+    """X.Y from the latest vX.Y tag, plus 0.1 for every change merged into main since then."""
+    try:
+        described = git("describe", "--tags", "--long", "--first-parent", "--match", "v[0-9]*")
+        major, minor, merged = re.fullmatch(r"v(\d+)\.(\d+)-(\d+)-g[0-9a-f]+", described).groups()
+        return f"{major}.{int(minor) + int(merged)}"
+    except Exception:
+        return ""
+
+
 VERSION = code_version()
+VERSION_LABEL = version_label()
 MONTHS = {m: i for i, m in enumerate(
     ["januari", "februari", "maart", "april", "mei", "juni", "juli",
      "augustus", "september", "oktober", "november", "december"], 1)}
@@ -312,7 +326,7 @@ class Handler(SimpleHTTPRequestHandler):
             self.wfile.write(body)
             return
         if self.path.startswith("/api/version"):
-            body = json.dumps({"version": VERSION}).encode()
+            body = json.dumps({"version": VERSION, "label": VERSION_LABEL}).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Cache-Control", "no-store")
