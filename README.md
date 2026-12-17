@@ -8,7 +8,7 @@ Fullscreen diashow met de standen van alle teams van **De Toekomst** (senioren e
   1. Hij laadt `standen-senioren` en `standen-junioren` en leest daaruit de nonce, het seizoen en alle klassen.
   2. Per klasse doet hij een POST naar `wp-admin/admin-ajax.php` met `action=rcm_get_states_table`, die JSON teruggeeft.
   3. Hij houdt alleen de klassen waarin een team staat waarvan de naam begint met `KL_CLUB`.
-- Er wordt maximaal één keer per 10 minuten opgehaald (cache). Lukt het ophalen niet, dan blijven de laatste standen staan.
+- De server haalt de standen op de achtergrond elke 10 minuten op, zodat de pagina nooit hoeft te wachten. Lukt het ophalen niet, dan blijven de laatste standen staan en probeert hij het na 1 minuut opnieuw.
 - `web/index.html` toont eerst één dia met per team de vorige uitslag en de volgende wedstrijd, en daarna elke klasse als dia, met jullie team gemarkeerd.
 - De wedstrijden komen uit het programma van elke klasse (`action=rcm_get_program_table`, zelfde nonce).
 - De pijltjes ▲▼ in de stand tonen hoeveel plaatsen een team is gestegen of gezakt sinds de vorige speeldag.
@@ -24,12 +24,12 @@ Bij een nieuw seizoen of als een team promoveert of degradeert hoef je niets aan
 | service (env) | `KL_CLUB`: begin van de teamnaam | `De Toekomst` |
 | service (env) | `KL_PORT` | `8080` |
 | service (env) | `KL_CACHE_SECONDS` | `600` |
+| service (env) | `KL_NEWS_URL`: WordPress-API waar het nieuws vandaan komt (leeg = geen nieuws) | berichten van kvdetoekomst.nl |
 | service (env) | `KL_NEWS_DAYS`: hoe oud nieuws mag zijn om in de balk te komen | `90` |
 | service (env) | `KL_LOGO`: URL van het clublogo linksboven (leeg = geen logo) | logo van kvdetoekomst.nl |
 | service (env) | `KL_BACKGROUND`: URL van de achtergrondfoto (leeg = geen foto) | clubhuisfoto van kvdetoekomst.nl |
 | URL in `kiosk.sh` | `seconds`: seconden per dia | `15` |
 | URL in `kiosk.sh` | `refresh`: minuten tussen verversen | `10` |
-
 | URL in `kiosk.sh` | `reload`: uren tussen herladen van de pagina | `6` |
 | URL in `kiosk.sh` | `bannerspeed`: snelheid reclamebalk (pixels per seconde) | `120` |
 
@@ -40,7 +40,7 @@ Met de pijltjestoetsen ← → blader je handmatig.
 Achter de standen staat de clubhuisfoto van de voorpagina van kvdetoekomst.nl, met een donkere laag erover.
 Linksboven staat het clublogo van kvdetoekomst.nl.
 Foto en logo zitten niet in deze repo (ze zijn van de club en de repo is openbaar): de server downloadt ze één keer en bewaart ze in `cache/`.
-Kies je een andere foto of logo via `KL_BACKGROUND` of `KL_LOGO`, verwijder dan `cache/background.img` of `cache/logo.img` zodat de nieuwe wordt opgehaald.
+Kies je een andere foto of logo via `KL_BACKGROUND` of `KL_LOGO`, dan haalt de server die vanzelf op na een herstart; de oude wordt dan uit `cache/` verwijderd.
 
 ## Kleuren
 

@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Serves the standings slideshow and a JSON API with the club's standings from nkbuitslagen.nl."""
 import datetime
+import glob
+import hashlib
 import html
 import json
 import os
@@ -34,11 +36,10 @@ NEWS_URL = os.environ.get(
 )
 NEWS_MAX_DAYS = int(os.environ.get("KL_NEWS_DAYS", "90"))
 HERE = os.path.dirname(os.path.abspath(__file__))
+CACHE_DIR = os.path.join(HERE, "cache")
+IMAGE_RETRY_SECONDS = 300
 # Downloaded at runtime rather than committed: the images belong to the club, the repo is public.
-IMAGES = {
-    "/background": (BACKGROUND_URL, os.path.join(HERE, "cache", "background.img")),
-    "/logo": (LOGO_URL, os.path.join(HERE, "cache", "logo.img")),
-}
+IMAGES = {"/background": ("background", BACKGROUND_URL), "/logo": ("logo", LOGO_URL)}
 MONTHS = {m: i for i, m in enumerate(
     ["januari", "februari", "maart", "april", "mei", "juni", "juli",
      "augustus", "september", "oktober", "november", "december"], 1)}
@@ -52,9 +53,12 @@ TABLE_RE = re.compile(
 )
 NONCE_RE = re.compile(r'var rcm = \{.*?"nonce":"([a-f0-9]+)"')
 
-_cache = {"time": 0.0, "data": None}
+_standings = None
+_first_fetch_done = threading.Event()
 _news_cache = {"time": 0.0, "data": []}
-_lock = threading.Lock()
+_news_lock = threading.Lock()
+_image_locks = {path: threading.Lock() for path in IMAGES}
+_image_failed = {path: 0.0 for path in IMAGES}
 
 
 def http(url, data=None):
@@ -190,28 +194,34 @@ def fetch_group(group, url):
     return classes
 
 
-def get_standings():
-    with _lock:
-        if _cache["data"] and time.time() - _cache["time"] < CACHE_SECONDS:
-            return _cache["data"]
+def refresh_standings_forever():
+    """Fetches in the background, so a page request never waits for nkbuitslagen.nl."""
+    global _standings
+    while True:
         try:
             classes = []
             for group, url in PAGES:
                 classes.extend(fetch_group(group, url))
-            _cache["data"] = {"club": CLUB, "updated": time.strftime("%d-%m-%Y %H:%M"), "classes": classes}
-            _cache["time"] = time.time()
+            _standings = {"club": CLUB, "updated": time.strftime("%d-%m-%Y %H:%M"), "classes": classes}
+            delay = CACHE_SECONDS
         except Exception as e:
-            # Keep showing the last good standings when the site is briefly unreachable.
-            if not _cache["data"]:
-                raise
-            print(f"Ophalen mislukt, oude standen blijven staan: {e}", flush=True)
-            _cache["time"] = time.time() - CACHE_SECONDS + 60
-        return _cache["data"]
+            # The last good standings stay on screen while the site is briefly unreachable.
+            print(f"Ophalen mislukt, nieuwe poging over 1 minuut: {e}", flush=True)
+            delay = 60
+        _first_fetch_done.set()
+        time.sleep(delay)
+
+
+def get_standings():
+    _first_fetch_done.wait(timeout=60)
+    if _standings is None:
+        raise RuntimeError("De standen konden (nog) niet worden opgehaald")
+    return _standings
 
 
 def get_news():
     """Recent news titles from the club site; old news is left out so the banner never looks stale."""
-    with _lock:
+    with _news_lock:
         if time.time() - _news_cache["time"] < CACHE_SECONDS or not NEWS_URL:
             return _news_cache["data"]
         try:
@@ -229,16 +239,29 @@ def get_news():
 
 
 def get_image(path):
-    url, file = IMAGES[path]
-    with _lock:
-        if not os.path.exists(file) and url:
-            req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-            with urllib.request.urlopen(req, timeout=20) as resp:
-                data = resp.read()
-            os.makedirs(os.path.dirname(file), exist_ok=True)
+    name, url = IMAGES[path]
+    if not url:
+        raise FileNotFoundError(f"Geen URL ingesteld voor {name}")
+    # The URL is part of the file name, so a changed KL_LOGO or KL_BACKGROUND is downloaded without clearing the cache.
+    file = os.path.join(CACHE_DIR, f"{name}-{hashlib.sha1(url.encode()).hexdigest()[:12]}.img")
+    with _image_locks[path]:
+        if not os.path.exists(file):
+            if time.time() - _image_failed[path] < IMAGE_RETRY_SECONDS:
+                raise RuntimeError("vorige download mislukte, later opnieuw")
+            try:
+                req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+                with urllib.request.urlopen(req, timeout=20) as resp:
+                    data = resp.read()
+            except Exception:
+                _image_failed[path] = time.time()
+                raise
+            os.makedirs(CACHE_DIR, exist_ok=True)
             with open(file + ".tmp", "wb") as f:
                 f.write(data)
             os.replace(file + ".tmp", file)
+            for old in glob.glob(os.path.join(CACHE_DIR, f"{name}*.img")):
+                if old != file:
+                    os.remove(old)
         with open(file, "rb") as f:
             return f.read()
 
@@ -290,4 +313,5 @@ class Handler(SimpleHTTPRequestHandler):
 
 if __name__ == "__main__":
     print(f"Diashow voor '{CLUB}' op http://localhost:{PORT}", flush=True)
+    threading.Thread(target=refresh_standings_forever, daemon=True).start()
     ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()
