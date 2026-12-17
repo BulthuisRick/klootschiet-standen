@@ -9,7 +9,11 @@ Fullscreen diashow met de standen van alle teams van **De Toekomst** (senioren e
   2. Per klasse doet hij een POST naar `wp-admin/admin-ajax.php` met `action=rcm_get_states_table`, die JSON teruggeeft.
   3. Hij houdt alleen de klassen waarin een team staat waarvan de naam begint met `KL_CLUB`.
 - Er wordt maximaal één keer per 10 minuten opgehaald (cache). Lukt het ophalen niet, dan blijven de laatste standen staan.
-- `web/index.html` toont elke klasse als dia, met jullie team gemarkeerd.
+- `web/index.html` toont eerst één dia met per team de vorige uitslag en de volgende wedstrijd, en daarna elke klasse als dia, met jullie team gemarkeerd.
+- De wedstrijden komen uit het programma van elke klasse (`action=rcm_get_program_table`, zelfde nonce).
+- De pijltjes ▲▼ in de stand tonen hoeveel plaatsen een team is gestegen of gezakt sinds de vorige speeldag.
+  De server rekent de stand van vóór de laatste speeldag terug uit het programma. Bij gelijke punten telt eerst het aantal 3-0 en 2-1;
+  de echte tiebreak-regels van de bond zijn niet bekend, dus bij gelijke stand kan een pijltje een enkele keer afwijken.
 
 Bij een nieuw seizoen of als een team promoveert of degradeert hoef je niets aan te passen: de klassen worden elke keer opnieuw van de site gelezen.
 
@@ -21,6 +25,7 @@ Bij een nieuw seizoen of als een team promoveert of degradeert hoef je niets aan
 | service (env) | `KL_PORT` | `8080` |
 | service (env) | `KL_CACHE_SECONDS` | `600` |
 | service (env) | `KL_NEWS_DAYS`: hoe oud nieuws mag zijn om in de balk te komen | `90` |
+| service (env) | `KL_LOGO`: URL van het clublogo linksboven (leeg = geen logo) | logo van kvdetoekomst.nl |
 | service (env) | `KL_BACKGROUND`: URL van de achtergrondfoto (leeg = geen foto) | clubhuisfoto van kvdetoekomst.nl |
 | URL in `kiosk.sh` | `seconds`: seconden per dia | `15` |
 | URL in `kiosk.sh` | `refresh`: minuten tussen verversen | `10` |
@@ -33,8 +38,9 @@ Met de pijltjestoetsen ← → blader je handmatig.
 ## Achtergrond
 
 Achter de standen staat de clubhuisfoto van de voorpagina van kvdetoekomst.nl, met een donkere laag erover.
-De foto zit niet in deze repo (hij is van de club en de repo is openbaar): de server downloadt hem één keer en bewaart hem in `cache/`.
-Kies je een andere foto via `KL_BACKGROUND`, verwijder dan `cache/background.img` zodat de nieuwe wordt opgehaald.
+Linksboven staat het clublogo van kvdetoekomst.nl.
+Foto en logo zitten niet in deze repo (ze zijn van de club en de repo is openbaar): de server downloadt ze één keer en bewaart ze in `cache/`.
+Kies je een andere foto of logo via `KL_BACKGROUND` of `KL_LOGO`, verwijder dan `cache/background.img` of `cache/logo.img` zodat de nieuwe wordt opgehaald.
 
 ## Kleuren
 

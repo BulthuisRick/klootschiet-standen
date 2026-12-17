@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Serves the standings slideshow and a JSON API with the club's standings from nkbuitslagen.nl."""
+import datetime
 import html
 import json
 import os
@@ -23,14 +24,24 @@ PAGES = [
     ("Junioren", "https://nkbuitslagen.nl/standen-junioren/"),
 ]
 USER_AGENT = "Mozilla/5.0 (X11; Linux) klootschiet-standen"
+LOGO_URL = os.environ.get(
+    "KL_LOGO",
+    "https://www.kvdetoekomst.nl/wp-content/uploads/2022/10/KV-de-Toekomst4kant.jpg",
+)
 NEWS_URL = os.environ.get(
     "KL_NEWS_URL",
     "https://www.kvdetoekomst.nl/wp-json/wp/v2/posts?per_page=3&_fields=date,title",
 )
 NEWS_MAX_DAYS = int(os.environ.get("KL_NEWS_DAYS", "90"))
 HERE = os.path.dirname(os.path.abspath(__file__))
-# Downloaded at runtime rather than committed: the photo belongs to the club, the repo is public.
-BACKGROUND_FILE = os.path.join(HERE, "cache", "background.img")
+# Downloaded at runtime rather than committed: the images belong to the club, the repo is public.
+IMAGES = {
+    "/background": (BACKGROUND_URL, os.path.join(HERE, "cache", "background.img")),
+    "/logo": (LOGO_URL, os.path.join(HERE, "cache", "logo.img")),
+}
+MONTHS = {m: i for i, m in enumerate(
+    ["januari", "februari", "maart", "april", "mei", "juni", "juli",
+     "augustus", "september", "oktober", "november", "december"], 1)}
 
 TABLE_RE = re.compile(
     r'<p class="wp-block-paragraph">([^<]*)<div class="rcm-table rcm-states-table">'
@@ -51,6 +62,88 @@ def http(url, data=None):
     req = urllib.request.Request(url, data=body, headers={"User-Agent": USER_AGENT})
     with urllib.request.urlopen(req, timeout=20) as resp:
         return resp.read().decode("utf-8")
+
+
+def parse_date(text):
+    day, month, year = text.split()
+    return datetime.date(int(year), MONTHS[month.lower()], int(day))
+
+
+def fetch_program(nonce, season, competition):
+    result = json.loads(http(AJAX_URL, {
+        "action": "rcm_get_program_table",
+        "nonce": nonce,
+        "season": season,
+        "competition": competition,
+        "contest_date": "",
+        "draw": 1,
+        "start": 0,
+        "length": 1000,
+    }))
+    matches = []
+    for r in result.get("data", []):
+        home_score, away_score = int(r[4] or 0), int(r[5] or 0)
+        matches.append({
+            "date": parse_date(r[1]),
+            "home": html.unescape(str(r[2])),
+            "away": html.unescape(str(r[3])),
+            "home_score": home_score,
+            "away_score": away_score,
+            # Every match ends 3-0 or 2-1, so 0-0 means not played yet.
+            "played": home_score + away_score > 0,
+        })
+    return matches
+
+
+def add_movement(rows, matches):
+    """Position change since the previous match day, by taking the last match day's results off the table."""
+    played = [m for m in matches if m["played"]]
+    if not played:
+        return
+    last_day = max(m["date"] for m in played)
+    previous = {r["team"]: dict(r) for r in rows}
+    for m in played:
+        if m["date"] != last_day:
+            continue
+        for team, score in ((m["home"], m["home_score"]), (m["away"], m["away_score"])):
+            if team not in previous:
+                continue
+            p = previous[team]
+            p["points"] -= score
+            key = {3: "w30", 2: "w21", 1: "l12", 0: "l03"}[score]
+            p[key] -= 1
+    # The site's tie-break rules are unknown; the current order breaks remaining ties.
+    ranked = sorted(previous.values(), key=lambda r: (-r["points"], -r["w30"], -r["w21"], r["pos"]))
+    previous_pos = {r["team"]: i for i, r in enumerate(ranked, 1)}
+    for r in rows:
+        r["move"] = previous_pos[r["team"]] - r["pos"]
+
+
+def describe(match, team):
+    home = match["home"] == team
+    result = {
+        "date": match["date"].isoformat(),
+        "home": home,
+        "opponent": match["away"] if home else match["home"],
+    }
+    if match["played"]:
+        result["score"] = [match["home_score"], match["away_score"]] if home else [match["away_score"], match["home_score"]]
+    return result
+
+
+def club_matches(rows, matches):
+    today = datetime.date.today()
+    result = []
+    for team in (r["team"] for r in rows if r["club"]):
+        own = [m for m in matches if team in (m["home"], m["away"])]
+        played = [m for m in own if m["played"]]
+        upcoming = [m for m in own if not m["played"] and m["date"] >= today]
+        result.append({
+            "team": team,
+            "last": describe(max(played, key=lambda m: m["date"]), team) if played else None,
+            "next": describe(min(upcoming, key=lambda m: m["date"]), team) if upcoming else None,
+        })
+    return result
 
 
 def fetch_group(group, url):
@@ -80,11 +173,19 @@ def fetch_group(group, url):
             for r in result.get("data", [])
         ]
         if any(r["club"] for r in rows):
+            title = html.unescape(title.strip())
+            matches = []
+            try:
+                matches = fetch_program(nonce, season, competition)
+                add_movement(rows, matches)
+            except Exception as e:
+                print(f"Programma {title} niet opgehaald: {e}", flush=True)
             classes.append({
                 "group": group,
-                "title": html.unescape(title.strip()),
+                "title": title,
                 "season": season,
                 "rows": rows,
+                "matches": club_matches(rows, matches),
             })
     return classes
 
@@ -127,17 +228,18 @@ def get_news():
         return _news_cache["data"]
 
 
-def get_background():
+def get_image(path):
+    url, file = IMAGES[path]
     with _lock:
-        if not os.path.exists(BACKGROUND_FILE) and BACKGROUND_URL:
-            req = urllib.request.Request(BACKGROUND_URL, headers={"User-Agent": USER_AGENT})
+        if not os.path.exists(file) and url:
+            req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
             with urllib.request.urlopen(req, timeout=20) as resp:
                 data = resp.read()
-            os.makedirs(os.path.dirname(BACKGROUND_FILE), exist_ok=True)
-            with open(BACKGROUND_FILE + ".tmp", "wb") as f:
+            os.makedirs(os.path.dirname(file), exist_ok=True)
+            with open(file + ".tmp", "wb") as f:
                 f.write(data)
-            os.replace(BACKGROUND_FILE + ".tmp", BACKGROUND_FILE)
-        with open(BACKGROUND_FILE, "rb") as f:
+            os.replace(file + ".tmp", file)
+        with open(file, "rb") as f:
             return f.read()
 
 
@@ -166,11 +268,12 @@ class Handler(SimpleHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
-        if self.path.startswith("/background"):
+        path = self.path.split("?")[0]
+        if path in IMAGES:
             try:
-                body = get_background()
+                body = get_image(path)
             except Exception as e:
-                print(f"Achtergrond niet beschikbaar: {e}", flush=True)
+                print(f"Afbeelding {path} niet beschikbaar: {e}", flush=True)
                 self.send_error(404)
                 return
             self.send_response(200)

@@ -14,6 +14,7 @@
     --accent: #007128;
     --accent-text: #ffffff;
     --highlight: #77e06d;
+    --down: #ff7b7b;
     --slide-seconds: 15s;
     --banner-height: 10vh;
     --accent-row: rgba(0, 113, 40, .75);
@@ -27,7 +28,8 @@
   body { background: linear-gradient(var(--overlay), var(--overlay)), url("/background") center / cover no-repeat; }
   body.no-photo { background: none; }
 
-  header { display: flex; align-items: baseline; justify-content: space-between; padding: 3.5vh 5vw 2vh; }
+  header { display: flex; align-items: center; gap: 1.5vw; padding: 2.5vh 5vw 1.5vh; }
+  .logo { height: 8vh; width: 8vh; padding: .5vh; background: #fff; border-radius: 1.2vh; object-fit: contain; }
   .brand { font-size: 2.6vh; letter-spacing: .25em; text-transform: uppercase; color: var(--muted); }
 
   main { position: relative; flex: 1; min-height: 0; overflow: hidden; }
@@ -49,6 +51,18 @@
   td.team { text-align: left; }
   td.points { font-weight: 700; }
   td.small { color: var(--muted); width: 8%; }
+  td.move { width: 4%; padding-left: 0; padding-right: 0; font-size: calc(var(--row-font) * .6); font-weight: 700; }
+  .up { color: var(--highlight); }
+  .down { color: var(--down); }
+
+  .matches td { text-align: left; }
+  .matches td.score { text-align: center; width: 9%; }
+  .matches .when { display: block; font-size: calc(var(--row-font) * .5); color: var(--muted); font-weight: 400;
+    text-transform: uppercase; letter-spacing: .06em; }
+  .score span { display: inline-block; min-width: 3.2em; padding: .1em .4em; border-radius: .3em; font-weight: 700; }
+  .score .win { background: var(--accent-row); }
+  .score .loss { background: rgba(255, 107, 107, .25); }
+  .none { color: var(--muted); }
   tr.club td { background: var(--accent-row); color: var(--accent-text); font-weight: 700; }
   tr.club td:first-child { box-shadow: inset .6vh 0 0 var(--highlight); color: var(--highlight); }
 
@@ -77,6 +91,7 @@
 </head>
 <body>
 <header>
+  <img class="logo" src="/logo" alt="" onerror="this.remove()">
   <div class="brand" id="club"></div>
 </header>
 <main id="slides"><div class="message">Standen laden…</div></main>
@@ -108,6 +123,7 @@ function renderSlide(cls) {
   const rows = cls.rows.map(r => `
     <tr class="${r.club ? "club" : ""}">
       <td class="pos">${esc(r.pos)}</td>
+      <td class="move">${moveArrow(r.move)}</td>
       <td class="team">${esc(r.team)}</td>
       <td>${esc(r.played)}</td>
       <td class="points">${esc(r.points)}</td>
@@ -121,8 +137,43 @@ function renderSlide(cls) {
       <div class="title"><span class="group">${esc(cls.group)}</span><h1>${esc(cls.title)}</h1></div>
       <table>
         <thead><tr>
-          <th>#</th><th class="team">Team</th><th>Gesp.</th><th>Punten</th>
+          <th>#</th><th></th><th class="team">Team</th><th>Gesp.</th><th>Punten</th>
           <th>3-0</th><th>2-1</th><th>1-2</th><th>0-3</th>
+        </tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </section>`;
+}
+
+function moveArrow(move) {
+  if (!move) return "";
+  return move > 0 ? `<span class="up">▲${move}</span>` : `<span class="down">▼${-move}</span>`;
+}
+
+const dateFormat = new Intl.DateTimeFormat("nl-NL", { weekday: "short", day: "numeric", month: "short" });
+
+function when(match) {
+  return `${dateFormat.format(new Date(match.date + "T12:00:00"))} · ${match.home ? "thuis" : "uit"}`;
+}
+
+function renderMatchesSlide(classes) {
+  const rows = classes.flatMap(c => (c.matches || []).map(m => {
+    const last = m.last
+      ? `<td><span class="when">${when(m.last)}</span>${esc(m.last.opponent)}</td>
+         <td class="score"><span class="${m.last.score[0] > m.last.score[1] ? "win" : "loss"}">${m.last.score[0]}-${m.last.score[1]}</span></td>`
+      : `<td class="none">–</td><td></td>`;
+    const next = m.next
+      ? `<td><span class="when">${when(m.next)}</span>${esc(m.next.opponent)}</td>`
+      : `<td class="none">Geen wedstrijden meer</td>`;
+    return `<tr><td class="team"><span class="when">${esc(c.title)}</span>${esc(m.team)}</td>${last}${next}</tr>`;
+  })).join("");
+  if (!rows) return "";
+  return `
+    <section class="slide matches">
+      <div class="title"><span class="group">Wedstrijden</span><h1>Vorige en volgende</h1></div>
+      <table>
+        <thead><tr>
+          <th class="team">Team</th><th class="team">Vorige wedstrijd</th><th>Uitslag</th><th class="team">Volgende wedstrijd</th>
         </tr></thead>
         <tbody>${rows}</tbody>
       </table>
@@ -137,10 +188,11 @@ function render(data) {
     dotsEl.innerHTML = "";
     return;
   }
-  slidesEl.innerHTML = data.classes.map(renderSlide).join("");
-  dotsEl.innerHTML = data.classes.map(() => `<div class="dot"></div>`).join("");
+  slidesEl.innerHTML = renderMatchesSlide(data.classes) + data.classes.map(renderSlide).join("");
+  const count = slidesEl.querySelectorAll(".slide").length;
+  dotsEl.innerHTML = `<div class="dot"></div>`.repeat(count);
   fitSlides();
-  if (current >= data.classes.length) current = 0;
+  if (current >= count) current = 0;
   show(current);
 }
 
@@ -159,7 +211,7 @@ function fitSlides() {
     }
   });
 }
-window.addEventListener("resize", fitSlides);
+new ResizeObserver(fitSlides).observe(slidesEl);
 
 function show(i) {
   const slides = slidesEl.querySelectorAll(".slide");
