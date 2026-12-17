@@ -1,0 +1,102 @@
+# Klootschiet standen diashow
+
+Fullscreen diashow met de standen van alle teams van **De Toekomst** (senioren en junioren), voor een Raspberry Pi aan een tv.
+
+## Hoe het werkt
+
+- `server.py` (alleen Python 3, geen extra pakketten) haalt de standen op van nkbuitslagen.nl:
+  1. Hij laadt `standen-senioren` en `standen-junioren` en leest daaruit de nonce, het seizoen en alle klassen.
+  2. Per klasse doet hij een POST naar `wp-admin/admin-ajax.php` met `action=rcm_get_states_table`, die JSON teruggeeft.
+  3. Hij houdt alleen de klassen waarin een team staat waarvan de naam begint met `KL_CLUB`.
+- Er wordt maximaal één keer per 10 minuten opgehaald (cache). Lukt het ophalen niet, dan blijven de laatste standen staan.
+- `web/index.html` toont elke klasse als dia, met jullie team gemarkeerd.
+
+Bij een nieuw seizoen of als een team promoveert of degradeert hoef je niets aan te passen: de klassen worden elke keer opnieuw van de site gelezen.
+
+## Instellingen
+
+| Waar | Instelling | Standaard |
+|---|---|---|
+| service (env) | `KL_CLUB`: begin van de teamnaam | `De Toekomst` |
+| service (env) | `KL_PORT` | `8080` |
+| service (env) | `KL_CACHE_SECONDS` | `600` |
+| URL in `kiosk.sh` | `seconds`: seconden per dia | `15` |
+| URL in `kiosk.sh` | `refresh`: minuten tussen verversen | `10` |
+
+| URL in `kiosk.sh` | `reload`: uren tussen herladen van de pagina | `6` |
+| URL in `kiosk.sh` | `bannerspeed`: snelheid reclamebalk (pixels per seconde) | `120` |
+
+Met de pijltjestoetsen ← → blader je handmatig.
+
+## Reclamebalk
+
+Onderaan loopt een balk met reclame die continu doorschuift. De inhoud staat in `web/sponsors.json`:
+
+```json
+[
+  { "text": "Bakkerij Jansen - vers brood elke dag" },
+  { "logo": "logos/jansen.png", "text": "Bakkerij Jansen" },
+  { "logo": "logos/garage.png" }
+]
+```
+
+- Per sponsor geef je `text`, `logo` of allebei.
+- Zet logo's in `web/logos/` (png, jpg of svg). Ze worden automatisch geschaald naar de hoogte van de balk.
+- Wijzigingen verschijnen binnen 10 minuten vanzelf, zonder herstart.
+- Is de lijst leeg (`[]`), dan verdwijnt de balk.
+
+## Testen op je pc
+
+```sh
+python3 server.py      # Windows: py server.py
+```
+Open daarna http://localhost:8080
+
+## Installeren op de Raspberry Pi (Raspberry Pi OS met desktop)
+
+```sh
+# 1. Code ophalen (publieke repo, geen GitHub-account nodig)
+cd /home/pi
+git clone https://github.com/BulthuisRick/klootschiet-standen.git
+cd klootschiet-standen
+chmod +x *.sh
+
+# 2. Server als service starten, plus elk kwartier automatisch updaten van GitHub
+sudo cp klootschiet-standen.service klootschiet-standen-update.service klootschiet-standen-update.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now klootschiet-standen klootschiet-standen-update.timer
+curl -s localhost:8080/api/standings | head -c 300   # controle
+
+# 3. Chromium fullscreen laten starten na inloggen
+mkdir -p ~/.config/autostart
+cat > ~/.config/autostart/klootschiet-standen.desktop <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=Klootschiet diashow
+Exec=/home/pi/klootschiet-standen/kiosk.sh
+EOF
+```
+
+Zet ook in `sudo raspi-config`:
+- *System Options → Boot / Auto Login → Desktop Autologin*
+- *Display Options → Screen Blanking → No* (anders gaat het scherm na 10 minuten uit)
+
+Is je gebruiker niet `pi`? Pas dan `User=` en de paden in de `.service`-bestanden en het autostart-bestand aan.
+
+> Nieuwere Raspberry Pi OS-versies (Bookworm met labwc/Wayland) lezen `~/.config/autostart` ook. Start de diashow niet, zet dan `/home/pi/klootschiet-standen/kiosk.sh &` in `~/.config/labwc/autostart`.
+
+## Automatisch updaten
+
+`klootschiet-standen-update.timer` draait 2 minuten na opstarten en daarna elk kwartier `update.sh`:
+als er op GitHub iets nieuws staat, haalt hij dat op en herstart hij de server.
+De pagina in de browser herlaadt zichzelf elke 6 uur (`reload` in de URL), zodat ook een nieuwe `index.html` op het scherm komt.
+
+Dus: reclame of code aanpassen = op je pc wijzigen, committen en pushen. Binnen een kwartier staat het op de Pi.
+
+> Lokale wijzigingen op de Pi worden bij een update overschreven: GitHub is leidend.
+
+Handmatig updaten of het log bekijken:
+```sh
+sudo systemctl start klootschiet-standen-update
+journalctl -u klootschiet-standen-update -n 20
+```

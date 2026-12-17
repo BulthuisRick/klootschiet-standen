@@ -1,0 +1,8 @@
+[Unit]
+Description=Klootschiet standen: update van GitHub
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /home/pi/klootschiet-standen/update.sh

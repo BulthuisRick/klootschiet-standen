@@ -1,0 +1,9 @@
+[Unit]
+Description=Klootschiet standen: elk kwartier controleren op updates
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=15min
+
+[Install]
+WantedBy=timers.target

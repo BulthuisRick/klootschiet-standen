@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<title>Standen</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    --bg: #0f1b2d;
+    --panel: #16263d;
+    --line: #22385a;
+    --text: #eef3fa;
+    --muted: #8fa3bf;
+    --accent: #f5b301;
+    --accent-text: #1a1300;
+    --slide-seconds: 15s;
+    --banner-height: 10vh;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: var(--bg); color: var(--text); overflow: hidden; cursor: none;
+    display: flex; flex-direction: column;
+    font-family: "Segoe UI", "Noto Sans", "DejaVu Sans", Arial, sans-serif; }
+
+  header { display: flex; align-items: baseline; justify-content: space-between; padding: 3.5vh 5vw 2vh; }
+  .brand { font-size: 2.6vh; letter-spacing: .25em; text-transform: uppercase; color: var(--muted); }
+  .clock { font-size: 3.2vh; font-variant-numeric: tabular-nums; color: var(--muted); }
+
+  main { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+  .slide { position: absolute; inset: 0 5vw; opacity: 0; transform: translateX(3vw);
+    transition: opacity .5s ease, transform .5s ease; }
+  .slide.active { opacity: 1; transform: none; transition-delay: .5s; }
+
+  .title { display: flex; align-items: baseline; gap: 2vw; margin-bottom: 1.5vh; }
+  .title h1 { font-size: 6vh; font-weight: 700; }
+  .title .group { font-size: 3.6vh; color: var(--accent); text-transform: uppercase; letter-spacing: .12em; font-weight: 600; }
+
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th { font-size: 2.2vh; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .08em;
+    padding: 0 1vw 1.2vh; text-align: center; border-bottom: 2px solid var(--line); }
+  th.team { text-align: left; }
+  td { font-size: var(--row-font, 4vh); padding: var(--row-pad, 1.1vh) 1vw; text-align: center; border-bottom: 1px solid var(--line); }
+  td.pos { width: 7%; color: var(--muted); font-weight: 600; }
+  td.team { text-align: left; }
+  td.points { font-weight: 700; }
+  td.small { color: var(--muted); width: 8%; }
+  tr.club td { background: var(--accent); color: var(--accent-text); font-weight: 700; border-bottom-color: var(--accent); }
+  tr.club td:first-child { border-radius: 1vh 0 0 1vh; }
+  tr.club td:last-child { border-radius: 0 1vh 1vh 0; }
+
+  footer { padding: 1vh 5vw 1.5vh; display: flex; align-items: center; gap: 2vw; }
+  .dots { display: flex; gap: .8vw; }
+  .dot { width: 1.2vh; height: 1.2vh; border-radius: 50%; background: var(--line); transition: background .4s; }
+  .dot.active { background: var(--accent); }
+  .progress { flex: 1; height: .5vh; background: var(--line); border-radius: 1vh; overflow: hidden; }
+  .progress div { height: 100%; width: 0; background: var(--muted); }
+  .progress div.run { width: 100%; transition: width var(--slide-seconds) linear; }
+  .updated { font-size: 1.8vh; color: var(--muted); white-space: nowrap; }
+
+  .banner { flex-shrink: 0; height: var(--banner-height); overflow: hidden;
+    background: #fff; color: #111; display: none; align-items: center; border-top: .5vh solid var(--accent); }
+  .banner.on { display: flex; }
+  .banner-track { display: flex; flex-shrink: 0; white-space: nowrap; will-change: transform;
+    animation: scroll var(--banner-seconds, 60s) linear infinite; }
+  .ad { display: flex; align-items: center; gap: 1.5vw; padding: 0 3vw; font-size: 4vh; font-weight: 600; }
+  .ad img { height: calc(var(--banner-height) * .7); width: auto; object-fit: contain; }
+  .ad::after { content: "•"; margin-left: 4.5vw; color: var(--accent); }
+  @keyframes scroll { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+
+  .message { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    font-size: 4vh; color: var(--muted); text-align: center; padding: 0 10vw; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand" id="club"></div>
+  <div class="clock" id="clock"></div>
+</header>
+<main id="slides"><div class="message">Standen laden…</div></main>
+<footer>
+  <div class="dots" id="dots"></div>
+  <div class="progress"><div id="progress"></div></div>
+  <div class="updated" id="updated"></div>
+</footer>
+<div class="banner" id="banner"><div class="banner-track" id="bannerTrack"></div></div>
+
+<script>
+const params = new URLSearchParams(location.search);
+const SLIDE_SECONDS = Number(params.get("seconds") || 15);
+const REFRESH_MINUTES = Number(params.get("refresh") || 10);
+document.documentElement.style.setProperty("--slide-seconds", SLIDE_SECONDS + "s");
+
+const slidesEl = document.getElementById("slides");
+const dotsEl = document.getElementById("dots");
+const progressEl = document.getElementById("progress");
+let current = 0;
+let timer = null;
+let lastData = null;
+
+function esc(s) {
+  return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+}
+
+function renderSlide(cls) {
+  const n = cls.rows.length;
+  // Shrink rows for big classes so every team fits on screen.
+  const rowFont = Math.min(3.8, 42 / Math.max(n, 1));
+  const rowPad = Math.min(1, 10 / Math.max(n, 1));
+  const rows = cls.rows.map(r => `
+    <tr class="${r.club ? "club" : ""}">
+      <td class="pos">${esc(r.pos)}</td>
+      <td class="team">${esc(r.team)}</td>
+      <td>${esc(r.played)}</td>
+      <td class="points">${esc(r.points)}</td>
+      <td class="small">${esc(r.w30)}</td>
+      <td class="small">${esc(r.w21)}</td>
+      <td class="small">${esc(r.l12)}</td>
+      <td class="small">${esc(r.l03)}</td>
+    </tr>`).join("");
+  return `
+    <section class="slide" style="--row-font:${rowFont}vh;--row-pad:${rowPad}vh">
+      <div class="title"><span class="group">${esc(cls.group)}</span><h1>${esc(cls.title)}</h1></div>
+      <table>
+        <thead><tr>
+          <th>#</th><th class="team">Team</th><th>Gesp.</th><th>Punten</th>
+          <th>3-0</th><th>2-1</th><th>1-2</th><th>0-3</th>
+        </tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </section>`;
+}
+
+function render(data) {
+  document.getElementById("club").textContent = "Klootschieten · " + data.club;
+  document.getElementById("updated").textContent = "Bijgewerkt " + data.updated;
+  if (!data.classes.length) {
+    slidesEl.innerHTML = `<div class="message">Geen standen gevonden voor ${esc(data.club)}.</div>`;
+    dotsEl.innerHTML = "";
+    return;
+  }
+  slidesEl.innerHTML = data.classes.map(renderSlide).join("");
+  dotsEl.innerHTML = data.classes.map(() => `<div class="dot"></div>`).join("");
+  if (current >= data.classes.length) current = 0;
+  show(current);
+}
+
+function show(i) {
+  const slides = slidesEl.querySelectorAll(".slide");
+  const dots = dotsEl.querySelectorAll(".dot");
+  if (!slides.length) return;
+  current = (i + slides.length) % slides.length;
+  slides.forEach((s, k) => s.classList.toggle("active", k === current));
+  dots.forEach((d, k) => d.classList.toggle("active", k === current));
+  progressEl.classList.remove("run");
+  void progressEl.offsetWidth;
+  progressEl.classList.add("run");
+  clearTimeout(timer);
+  timer = setTimeout(() => show(current + 1), SLIDE_SECONDS * 1000);
+}
+
+async function load() {
+  try {
+    const res = await fetch("/api/standings", { cache: "no-store" });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || res.status);
+    if (JSON.stringify(data) !== JSON.stringify(lastData)) {
+      lastData = data;
+      render(data);
+    }
+  } catch (e) {
+    console.error(e);
+    if (!lastData) slidesEl.innerHTML = `<div class="message">Standen konden niet worden opgehaald.<br>Nieuwe poging over 1 minuut…</div>`;
+    setTimeout(load, 60 * 1000);
+    return;
+  }
+  setTimeout(load, REFRESH_MINUTES * 60 * 1000);
+}
+
+const BANNER_SPEED = Number(params.get("bannerspeed") || 120);
+let lastSponsors = null;
+
+async function loadSponsors() {
+  let sponsors = [];
+  try {
+    const res = await fetch("sponsors.json", { cache: "no-store" });
+    if (res.ok) sponsors = await res.json();
+  } catch (e) {
+    console.error("sponsors.json niet geladen", e);
+    return;
+  }
+  const key = JSON.stringify(sponsors);
+  if (key === lastSponsors) return;
+  lastSponsors = key;
+
+  const banner = document.getElementById("banner");
+  const track = document.getElementById("bannerTrack");
+  banner.classList.toggle("on", sponsors.length > 0);
+  if (!sponsors.length) return;
+
+  const items = sponsors.map(s => `<div class="ad">${s.logo ? `<img src="${esc(s.logo)}" alt="">` : ""}${s.text ? `<span>${esc(s.text)}</span>` : ""}</div>`).join("");
+  // Repeat until one half is wider than the screen, then double it so translateX(-50%) loops seamlessly.
+  track.innerHTML = items;
+  track.style.animation = "none";
+  const fit = () => {
+    let half = items;
+    track.innerHTML = half;
+    const reps = Math.max(1, Math.ceil(window.innerWidth / Math.max(track.scrollWidth, 1)));
+    half = items.repeat(reps);
+    track.innerHTML = half + half;
+    const halfWidth = track.scrollWidth / 2;
+    track.style.setProperty("--banner-seconds", (halfWidth / BANNER_SPEED) + "s");
+    track.style.animation = "";
+  };
+  const imgs = [...track.querySelectorAll("img")];
+  await Promise.all(imgs.map(i => i.complete ? null : new Promise(r => { i.onload = i.onerror = r; })));
+  fit();
+}
+
+function tick() {
+  document.getElementById("clock").textContent =
+    new Date().toLocaleString("nl-NL", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
+}
+
+document.addEventListener("keydown", e => {
+  if (e.key === "ArrowRight") show(current + 1);
+  if (e.key === "ArrowLeft") show(current - 1);
+});
+
+tick();
+setInterval(tick, 10 * 1000);
+load();
+loadSponsors();
+setInterval(loadSponsors, REFRESH_MINUTES * 60 * 1000);
+
+// Picks up a new page version after an update; only reloads when the server answers, so the kiosk never lands on an error page.
+const RELOAD_HOURS = Number(params.get("reload") || 6);
+setInterval(async () => {
+  try {
+    if ((await fetch(location.pathname, { cache: "no-store" })).ok) location.reload();
+  } catch (e) { /* server restarting, try next time */ }
+}, RELOAD_HOURS * 60 * 60 * 1000);
+</script>
+</body>
+</html>

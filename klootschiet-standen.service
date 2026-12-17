@@ -1,0 +1,16 @@
+[Unit]
+Description=Klootschiet standen diashow (server)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=pi
+WorkingDirectory=/home/pi/klootschiet-standen
+ExecStart=/usr/bin/python3 /home/pi/klootschiet-standen/server.py
+Environment=KL_CLUB=De Toekomst
+Environment=KL_PORT=8080
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
