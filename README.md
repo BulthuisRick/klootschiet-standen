@@ -123,7 +123,8 @@ Is je gebruiker niet `pi`? Pas dan `User=` en de paden in de `.service`-bestande
 
 `klootschiet-standen-update.timer` draait 2 minuten na opstarten en daarna elk kwartier `update.sh`:
 als er op GitHub iets nieuws staat, haalt hij dat op en herstart hij de server.
-De pagina in de browser herlaadt zichzelf elke 6 uur (`reload` in de URL), zodat ook een nieuwe `index.html` op het scherm komt.
+De pagina controleert elke minuut of de server een nieuwe versie draait en herlaadt zich dan vanzelf, zodat ook een nieuwe `index.html` meteen op het scherm komt.
+Daarnaast herlaadt de pagina zich elke 6 uur (`reload` in de URL), zodat de browser fris blijft.
 
 Dus: reclame of code aanpassen = op je pc wijzigen, committen en pushen. Binnen een kwartier staat het op de Pi.
 

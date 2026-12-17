@@ -7,6 +7,7 @@ import html
 import json
 import os
 import re
+import subprocess
 import threading
 import time
 import urllib.parse
@@ -40,6 +41,24 @@ CACHE_DIR = os.path.join(HERE, "cache")
 IMAGE_RETRY_SECONDS = 300
 # Downloaded at runtime rather than committed: the images belong to the club, the repo is public.
 IMAGES = {"/background": ("background", BACKGROUND_URL), "/logo": ("logo", LOGO_URL)}
+IMAGE_TYPES = [
+    (b"\x89PNG", "image/png"),
+    (b"\xff\xd8", "image/jpeg"),
+    (b"GIF8", "image/gif"),
+    (b"RIFF", "image/webp"),
+]
+
+
+def code_version():
+    """Changes with every update, so open pages know to reload."""
+    try:
+        return subprocess.run(["git", "-C", HERE, "rev-parse", "HEAD"],
+                              capture_output=True, text=True, check=True).stdout.strip()
+    except Exception:
+        return str(time.time())
+
+
+VERSION = code_version()
 MONTHS = {m: i for i, m in enumerate(
     ["januari", "februari", "maart", "april", "mei", "juni", "juli",
      "augustus", "september", "oktober", "november", "december"], 1)}
@@ -266,6 +285,15 @@ def get_image(path):
             return f.read()
 
 
+def image_type(data):
+    for magic, mime in IMAGE_TYPES:
+        if data.startswith(magic):
+            return mime
+    if b"<svg" in data[:1000]:
+        return "image/svg+xml"
+    return "application/octet-stream"
+
+
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=os.path.join(HERE, "web"), **kwargs)
@@ -278,6 +306,14 @@ class Handler(SimpleHTTPRequestHandler):
             except Exception as e:
                 body = json.dumps({"error": str(e)}).encode()
                 self.send_response(502)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        if self.path.startswith("/api/version"):
+            body = json.dumps({"version": VERSION}).encode()
+            self.send_response(200)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
@@ -300,7 +336,7 @@ class Handler(SimpleHTTPRequestHandler):
                 self.send_error(404)
                 return
             self.send_response(200)
-            self.send_header("Content-Type", "image/jpeg")
+            self.send_header("Content-Type", image_type(body))
             self.send_header("Cache-Control", "max-age=86400")
             self.end_headers()
             self.wfile.write(body)

@@ -335,7 +335,19 @@ loadSponsors();
 setInterval(loadSponsors, REFRESH_MINUTES * 60 * 1000);
 setInterval(loadConfig, REFRESH_MINUTES * 60 * 1000);
 
-// Picks up a new page version after an update; only reloads when the server answers, so the kiosk never lands on an error page.
+// Reload as soon as the server runs a new version, so an updated page is on screen within minutes.
+let pageVersion = null;
+setInterval(async () => {
+  try {
+    const res = await fetch("/api/version", { cache: "no-store" });
+    if (!res.ok) return;
+    const { version } = await res.json();
+    if (pageVersion === null) pageVersion = version;
+    else if (version !== pageVersion) location.reload();
+  } catch (e) { /* server restarting, try next time */ }
+}, 60 * 1000);
+
+// Also reload now and then to keep the browser fresh; only when the server answers, so the kiosk never lands on an error page.
 const RELOAD_HOURS = Number(params.get("reload") || 6);
 setInterval(async () => {
   try {
