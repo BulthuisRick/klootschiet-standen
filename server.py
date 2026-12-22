@@ -39,6 +39,7 @@ NEWS_MAX_DAYS = int(os.environ.get("KL_NEWS_DAYS", "90"))
 HERE = os.path.dirname(os.path.abspath(__file__))
 CACHE_DIR = os.path.join(HERE, "cache")
 IMAGE_RETRY_SECONDS = 300
+QUICK_RETRIES = 5
 STALE_SECONDS = 3 * 3600
 KEEP_VANISHED_SECONDS = 7 * 86400
 # Downloaded at runtime rather than committed: the images belong to the club, the repo is public.
@@ -285,6 +286,7 @@ def load_standings():
 def refresh_standings_forever():
     """Fetches in the background, so a page request never waits for nkbuitslagen.nl."""
     global _standings, _refreshed_at
+    failures = 0
     while True:
         try:
             classes = []
@@ -299,11 +301,13 @@ def refresh_standings_forever():
             }
             _refreshed_at = time.monotonic()
             save_standings(_standings)
+            failures = 0
             delay = CACHE_SECONDS
         except Exception as e:
             # The last good standings stay on screen while the site is briefly unreachable.
-            print(f"Ophalen mislukt, nieuwe poging over 1 minuut: {e}", flush=True)
-            delay = 60
+            failures += 1
+            delay = 60 if failures <= QUICK_RETRIES else CACHE_SECONDS
+            print(f"Ophalen mislukt, nieuwe poging over {delay} seconden: {e}", flush=True)
         _first_fetch_done.set()
         time.sleep(delay)
 

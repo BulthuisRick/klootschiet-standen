@@ -8,7 +8,7 @@ Fullscreen diashow met de standen van alle teams van **De Toekomst** (senioren e
   1. Hij laadt `standen-senioren` en `standen-junioren` en leest daaruit de nonce, het seizoen en alle klassen.
   2. Per klasse doet hij een POST naar `wp-admin/admin-ajax.php` met `action=rcm_get_states_table`, die JSON teruggeeft.
   3. Hij houdt alleen de klassen waarin een team staat waarvan de naam begint met `KL_CLUB`.
-- De server haalt de standen op de achtergrond elke 10 minuten op, zodat de pagina nooit hoeft te wachten. Lukt het ophalen niet, dan blijven de laatste standen staan en probeert hij het na 1 minuut opnieuw.
+- De server haalt de standen op de achtergrond elke 10 minuten op, zodat de pagina nooit hoeft te wachten. Lukt het ophalen niet, dan blijven de laatste standen staan en probeert hij het na 1 minuut opnieuw (na 5 mislukte pogingen weer elke 10 minuten).
   Dat geldt ook als alle klassen van senioren of junioren ineens weg zijn (de site is dan waarschijnlijk veranderd); pas na 7 dagen neemt hij dat over.
 - De laatste standen staan ook in `cache/standings.json`, zodat er na een herstart zonder internet toch iets op de tv staat.
 - Zijn de standen ouder dan 3 uur, of komen ze na een herstart nog uit `cache/`, dan staat er rechtsonder in oranje "Niet actueel".

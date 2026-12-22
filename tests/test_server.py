@@ -298,6 +298,16 @@ class StandingsTest(unittest.TestCase):
         self.assertEqual(self.run_loop_once(site), 60)
         self.assertEqual(server.get_standings(), {**old, "stale": True})
 
+    def test_long_outage_slows_down_until_the_next_success(self):
+        down, up = OSError("site down"), []
+        quick, slow = [60] * server.QUICK_RETRIES, server.CACHE_SECONDS
+        fetches = [down] * (server.QUICK_RETRIES + 2) + [up, up] + [down]
+        with mock.patch.object(server, "fetch_group", side_effect=fetches), \
+                mock.patch.object(server.time, "sleep", side_effect=[None] * (len(fetches) - 2) + [StopLoop]) as sleep, \
+                mock.patch("builtins.print"), self.assertRaises(StopLoop):
+            server.refresh_standings_forever()
+        self.assertEqual([c.args[0] for c in sleep.call_args_list], quick + [slow, slow] + [slow] + [60])
+
     def test_vanished_group_keeps_old_standings_for_a_week(self):
         self.run_loop_once(self.site("Senioren", "Junioren"))
         both = server._standings
