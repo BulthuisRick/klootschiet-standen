@@ -28,7 +28,7 @@ async function api(method, path, body, accept = "application/vnd.github+json") {
       401: "Het token klopt niet of is verlopen. Wis het en maak een nieuw token.",
       403: "Het token heeft te weinig rechten, of GitHub weigert even.",
     }[res.status] || "GitHub gaf een fout.";
-    throw Object.assign(new Error(`${hint} (${res.status} ${detail})`), { status: res.status });
+    throw new Error(`${hint} (${res.status} ${detail})`);
   }
   if (res.status === 204) return null;
   return accept.includes("raw") ? res.text() : res.json();
