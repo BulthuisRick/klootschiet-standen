@@ -140,6 +140,25 @@ class AddMovementTest(unittest.TestCase):
         server.add_movement(rows, [program_match(last_day, "A", "D", 3, 0), program_match(last_day, "B", "C", 2, 1)])
         self.assertEqual([r["move"] for r in rows], [0, 0, 0, 0])
 
+    def moves_on_match_day(self, hour, minute, *today_score):
+        """B passed A on the previous match day; today A plays B."""
+        rows = standings_rows(("B", 6, 2, 0, 0, 0), ("A", 5, 1, 1, 0, 0))
+        today = datetime.date(2026, 12, 13)
+        server.add_movement(rows, [
+            program_match(datetime.date(2026, 11, 29), "B", "C", 3, 0),
+            program_match(today, "A", "B", *today_score),
+        ], datetime.datetime.combine(today, datetime.time(hour, minute)))
+        return [r.get("move") for r in rows]
+
+    def test_match_day_keeps_old_arrows_before_nine(self):
+        self.assertEqual(self.moves_on_match_day(8, 59), [1, -1])
+
+    def test_match_day_hides_old_arrows_from_nine(self):
+        self.assertEqual(self.moves_on_match_day(9, 0), [None, None])
+
+    def test_first_result_of_the_match_day_brings_arrows_back(self):
+        self.assertEqual(self.moves_on_match_day(14, 0, 0, 3), [1, -1])
+
 
 class DescribeTest(unittest.TestCase):
     def test_home_match_played(self):

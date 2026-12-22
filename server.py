@@ -73,6 +73,7 @@ def version_label():
 
 VERSION = code_version()
 VERSION_LABEL = version_label()
+MOVEMENT_RESET = datetime.time(9, 0)
 MONTHS = {m: i for i, m in enumerate(
     ["januari", "februari", "maart", "april", "mei", "juni", "juli",
      "augustus", "september", "oktober", "november", "december"], 1)}
@@ -132,12 +133,16 @@ def fetch_program(nonce, season, competition):
     return matches
 
 
-def add_movement(rows, matches):
+def add_movement(rows, matches, now=None):
     """Position change since the previous match day, by taking the last match day's results off the table."""
     played = [m for m in matches if m["played"]]
     if not played:
         return
     last_day = max(m["date"] for m in played)
+    now = now or datetime.datetime.now()
+    # On a match day, arrows of the previous match day would be read as today's movement.
+    if now.time() >= MOVEMENT_RESET and last_day < now.date() and any(m["date"] == now.date() for m in matches):
+        return
     previous = {r["team"]: dict(r) for r in rows}
     for m in played:
         if m["date"] != last_day:

@@ -12,6 +12,7 @@ Fullscreen diashow met de standen van alle teams van **De Toekomst** (senioren e
 - `web/index.html` toont eerst één dia met per team de vorige uitslag en de volgende wedstrijd, en daarna elke klasse als dia, met jullie team gemarkeerd.
 - De wedstrijden komen uit het programma van elke klasse (`action=rcm_get_program_table`, zelfde nonce).
 - De pijltjes ▲▼ in de stand tonen hoeveel plaatsen een team is gestegen of gezakt sinds de vorige speeldag.
+  Op een speeldag verdwijnen de oude pijltjes om 09:00; ze komen per klasse terug zodra de eerste uitslag van die dag binnen is.
   De server rekent de stand van vóór de laatste speeldag terug uit het programma. Bij gelijke punten telt eerst het aantal 3-0 en 2-1;
   de echte tiebreak-regels van de bond zijn niet bekend, dus bij gelijke stand kan een pijltje een enkele keer afwijken.
 
