@@ -289,6 +289,8 @@ async function loadSponsors() {
   try {
     const res = await fetch("sponsors.json", { cache: "no-store" });
     if (res.ok) sponsors = await res.json();
+    const today = new Date().toLocaleDateString("sv-SE");
+    sponsors = sponsors.filter(s => (!s.from || s.from <= today) && (!s.until || today <= s.until));
   } catch (e) {
     console.error("sponsors.json niet geladen", e);
     return;

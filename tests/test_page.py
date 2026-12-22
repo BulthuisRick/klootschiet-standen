@@ -3,6 +3,7 @@
 Chrome's virtual time fast-forwards the page's timers, so minutes of slideshow take a second.
 Skipped when no Chrome, Chromium or Edge is installed; set CHROME to point at one.
 """
+import datetime
 import json
 import os
 import re
@@ -276,6 +277,19 @@ class PageTest(unittest.TestCase):
         track = re.search(r'<div class="banner-track" id="bannerTrack" style="([^"]*)">(.*?)</div></div>', dom, re.S)
         self.assertRegex(track.group(1), r"--banner-seconds: [\d.]+s")
         self.assertEqual(track.group(2).count('class="ad"') % 8, 0, "the items are doubled for a seamless loop")
+
+    def test_banner_shows_ads_from_first_through_last_day(self):
+        def day(offset):
+            return (datetime.date.today() + datetime.timedelta(days=offset)).isoformat()
+        self.write("sponsors.json", [
+            {"text": "Vandaag", "from": day(0), "until": day(0)},
+            {"text": "Verlopen", "from": day(-9), "until": day(-1)},
+            {"text": "Toekomstig", "from": day(1), "until": day(9)},
+        ])
+        dom = self.page()
+        self.assertShows("Vandaag", dom)
+        self.assertHides("Verlopen", dom)
+        self.assertHides("Toekomstig", dom)
 
     def test_banner_wider_than_screen_appears_twice_for_a_seamless_loop(self):
         self.write("sponsors.json", [{"text": "Lange reclame " * 40}])

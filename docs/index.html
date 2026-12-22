@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<title>Reclame op de tv</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src blob: https://raw.githubusercontent.com; connect-src https://api.github.com; base-uri 'none'; form-action 'none'">
+<style>
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0 auto; max-width: 40rem; padding: 1.5rem 1rem 4rem; color: #1b1b1b; background: #f4f6f4;
+    font: 1rem/1.5 "Segoe UI", "Noto Sans", Arial, sans-serif; }
+  h1 { font-size: 1.6rem; margin: 0 0 1rem; }
+  h2 { font-size: 1.15rem; margin: 0 0 .75rem; }
+  section { background: #fff; border: 1px solid #d9dfd9; border-radius: .6rem; padding: 1.1rem; margin-bottom: 1rem; }
+  label { display: block; font-weight: 600; margin-bottom: .9rem; }
+  input { display: block; width: 100%; margin-top: .25rem; padding: .6rem; font: inherit; border: 1px solid #aab5aa; border-radius: .4rem; background: #fff; }
+  label.check { display: flex; align-items: center; gap: .5rem; font-weight: 400; }
+  .check input { width: 1.2rem; height: 1.2rem; margin: 0; }
+  .dates { display: flex; gap: 1rem; }
+  .dates label { flex: 1; min-width: 0; }
+  button { font: inherit; font-weight: 600; padding: .6rem 1.1rem; border: 1px solid #007128; border-radius: .4rem; background: #007128; color: #fff; cursor: pointer; }
+  button.plain { background: #fff; color: #a01818; border-color: #a01818; padding: .3rem .7rem; }
+  button.extend { background: #fff; color: #007128; padding: .3rem .7rem; }
+  li label { margin: .5rem 0 0; }
+  button:disabled { opacity: .5; cursor: default; }
+  :focus-visible { outline: 3px solid #77b98c; outline-offset: 2px; }
+  #preview { display: block; height: 4rem; max-width: 100%; object-fit: contain; margin: -.3rem 0 .9rem; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li { display: flex; flex-wrap: wrap; align-items: center; gap: .8rem; padding: .7rem 0; border-top: 1px solid #e4e9e4; }
+  li:first-child { border-top: 0; }
+  li img { width: 4.5rem; height: 2.5rem; object-fit: contain; flex-shrink: 0; }
+  li div { flex: 1; min-width: 9rem; overflow-wrap: anywhere; }
+  small { display: block; color: #5a645a; }
+  #status { border-left: .4rem solid #007128; }
+  #status.error { border-left-color: #a01818; }
+  #status p { margin: 0 0 .5rem; }
+</style>
+</head>
+<body>
+<h1>Reclame op de tv</h1>
+
+<section id="status" role="status" hidden>
+  <p id="statusText"></p>
+  <a id="statusLink" target="_blank" rel="noopener" hidden>Bekijk op GitHub</a>
+  <button id="cancel" class="plain" hidden>Wijziging annuleren</button>
+</section>
+
+<section id="login" hidden>
+  <h2>Eenmalig instellen</h2>
+  <ol>
+    <li>Open <a target="_blank" rel="noopener" href="https://github.com/settings/personal-access-tokens/new?name=Reclame+op+de+tv&amp;expires_in=365&amp;contents=write&amp;pull_requests=write">een nieuw token op GitHub</a>.</li>
+    <li>Kies bij Repository access: Only select repositories, en dan klootschiet-standen.</li>
+    <li>Controleer de rechten: Contents en Pull requests op Read and write.</li>
+    <li>Maak het token aan en plak het hier.</li>
+  </ol>
+  <form id="loginForm">
+    <label>Token <input id="token" type="password" autocomplete="off" required></label>
+    <button>Opslaan op dit apparaat</button>
+  </form>
+</section>
+
+<div id="app" hidden>
+  <section>
+    <h2>Nieuwe reclame</h2>
+    <form id="addForm">
+      <label>Afbeelding <input id="image" type="file" accept="image/*"></label>
+      <img id="preview" alt="Voorbeeld van de afbeelding" hidden>
+      <label>Tekst <input id="text" maxlength="200" placeholder="Bakkerij Jansen - vers brood elke dag"></label>
+      <div class="dates">
+        <label>Eerste dag <input id="from" type="date" required></label>
+        <label>Laatste dag <input id="until" type="date" required></label>
+      </div>
+      <label class="check"><input id="noEnd" type="checkbox"> Geen einddatum</label>
+      <button id="add">Toevoegen</button>
+    </form>
+  </section>
+  <section>
+    <h2>Nu in de lijst</h2>
+    <ul id="list"></ul>
+  </section>
+  <button id="logout" class="plain">Token van dit apparaat wissen</button>
+</div>
+<script src="app.js"></script>
+</body>
+</html>

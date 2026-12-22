@@ -66,17 +66,32 @@ Lange klassen worden vanzelf passend gemaakt: de tekst wordt kleiner tot alle te
 
 ## Reclamebalk
 
-Onderaan loopt een balk met reclame die continu doorschuift. De inhoud staat in `web/sponsors.json`:
+Onderaan loopt een balk met reclame die continu doorschuift.
+
+### Via de reclamepagina
+
+Op https://bulthuisrick.github.io/klootschiet-standen/ voeg je reclame toe (afbeelding, tekst, eerste en laatste dag of geen einddatum), verleng je die of gooi je die weg.
+Elke wijziging gaat via een pull request: de pagina maakt die aan, wacht tot de tests groen zijn en merget dan zelf. Laat de pagina zolang open; ga je toch weg, dan gaat hij verder als je hem weer opent.
+
+- De eerste keer vraagt de pagina om een GitHub-token met alleen toegang tot deze repo (Contents en Pull requests: read and write).
+  Het blijft in de browser van dat apparaat. Wie het token heeft kan de code op de Pi aanpassen: gebruik het alleen op je eigen apparaten.
+- Zonder token kan niemand iets wijzigen. Een token intrekken kan bij GitHub onder *Settings > Developer settings*.
+- De pagina staat in `docs/` en wordt gepubliceerd met GitHub Pages (branch `main`, map `/docs`).
+
+### Met de hand
+
+De inhoud staat in `web/sponsors.json`:
 
 ```json
 [
   { "text": "Bakkerij Jansen - vers brood elke dag" },
   { "logo": "logos/jansen.png", "text": "Bakkerij Jansen" },
-  { "logo": "logos/garage.png" }
+  { "logo": "logos/garage.png", "from": "2027-01-01", "until": "2027-12-31" }
 ]
 ```
 
 - Per sponsor geef je `text`, `logo` of allebei.
+- `from` en `until` zijn de eerste en laatste dag waarop de reclame te zien is. Laat je ze weg, dan blijft de reclame altijd staan.
 - Een regel met `news` toont automatisch de nieuwste berichten van kvdetoekomst.nl. `{titel}` wordt de titel van het bericht, `count` is het aantal berichten.
   Berichten ouder dan 90 dagen (`KL_NEWS_DAYS`) worden overgeslagen; is er geen recent nieuws, dan komt de `fallback`-tekst in de balk.
 - Zet logo's in `web/logos/` (png, jpg of svg). Ze worden automatisch geschaald naar de hoogte van de balk.
@@ -112,6 +127,7 @@ python3 -m unittest discover -s tests      # Windows: py -m unittest discover -s
 - `tests/test_page.py` draait `web/index.html` in headless Chrome (of Edge) tegen nepgegevens en controleert wat er op het scherm komt:
   dia's, pijltjes, tekstgrootte, reclamebalk, kleuren en het herladen na een update. Chrome spoelt de tijd door, dus minuten diashow duren een seconde.
   Staat er geen Chrome of Edge op de pc, dan worden deze tests overgeslagen (of zet `CHROME` op het pad van de browser).
+- `tests/test_upload_page.py` draait de reclamepagina in headless Chrome tegen een nagebootste GitHub.
 - Ook `web/config.json` en `web/sponsors.json` worden gecontroleerd, zodat een tikfout niet ongemerkt op de tv komt.
 - Er is niets extra's nodig: alleen Python en een browser.
 

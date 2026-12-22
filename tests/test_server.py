@@ -625,6 +625,11 @@ class ConfigFilesTest(unittest.TestCase):
                 self.assertIn("{titel}", s["news"])
             if "logo" in s:
                 self.assertTrue(os.path.exists(os.path.join(self.WEB, s["logo"])), s["logo"])
+            for key in {"from", "until"} & s.keys():
+                self.assertRegex(s[key], r"^\d{4}-\d\d-\d\d$")
+                datetime.date.fromisoformat(s[key])
+            if {"from", "until"} <= s.keys():
+                self.assertLessEqual(s["from"], s["until"], s)
 
 
 if __name__ == "__main__":
