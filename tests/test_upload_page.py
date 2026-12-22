@@ -48,6 +48,7 @@ class FakeGitHub:
         self.open_pulls = []
         self.opened_elsewhere = []
         self.calls = []
+        self.tokens = set()
         self.tree = None
         self.pull = None
         self.merged = False
@@ -97,6 +98,7 @@ class UploadPageTest(unittest.TestCase):
                 length = int(self.headers.get("Content-Length") or 0)
                 body = json.loads(self.rfile.read(length)) if length else None
                 if self.path.startswith(REPO):
+                    github.tokens.add(self.headers["Authorization"])
                     data, mime = json.dumps(github.answer(self.command, self.path[len(REPO):], body)), "application/json"
                 elif self.path in files:
                     data, mime = files[self.path], "text/javascript" if self.path.endswith(".js") else "text/html"
@@ -140,6 +142,14 @@ class UploadPageTest(unittest.TestCase):
         self.assertIn('<section id="login">', dom)
         self.assertIn('<div id="app" hidden="">', dom)
         self.assertEqual(self.github.calls, [])
+
+    def test_login_keeps_the_token_and_opens_the_page(self):
+        dom = self.page("""
+          document.getElementById("token").value = " geheim ";
+          document.querySelector("#loginForm button").click();""", login=False, seconds=5)
+        self.assertIn('<section id="login" hidden="">', dom)
+        self.assertIn("Jansen", dom)
+        self.assertEqual(self.github.tokens, {"Bearer geheim"})
 
     def test_add(self):
         dom = self.page(ADD)
@@ -189,6 +199,20 @@ class UploadPageTest(unittest.TestCase):
         dom = self.page(click("#list .extend", 2))
         self.assertIn("De controle is mislukt.", dom)
         self.assertFalse(self.github.merged)
+
+    def test_cancel_after_a_failed_check(self):
+        self.github.conclusion = "failure"
+        dom = self.page(click("#list .extend", 2) + """
+          const failed = setInterval(() => {
+            const cancel = document.getElementById("cancel");
+            if (cancel.hidden) return;
+            clearInterval(failed);
+            cancel.click();
+          }, 100);""")
+        self.assertIn("De wijziging is geannuleerd.", dom)
+        self.assertEqual(self.github.requests("PATCH", "/pulls/7"), [{"state": "closed"}])
+        self.assertEqual(len(self.github.requests("DELETE", "/git/refs/heads/reclame-op-tv-")), 1)
+        self.assertIn('<button id="add">', dom, "the page is usable again")
 
     def test_continues_with_an_unfinished_change(self):
         self.github.open_pulls = [FakeGitHub.make_pull("Oud", "reclame-op-tv-1")]
