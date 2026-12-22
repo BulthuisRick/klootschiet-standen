@@ -225,7 +225,27 @@ class FetchGroupTest(unittest.TestCase):
             classes = server.fetch_group("Senioren", server.PAGES[0][1])
         self.assertEqual(classes[0]["rows"][0]["team"], TEAM)
         self.assertNotIn("move", classes[0]["rows"][0])
-        self.assertEqual(classes[0]["matches"], [{"team": TEAM, "last": None, "next": None}])
+        self.assertEqual(classes[0]["matches"], [], "unknown is not the same as no more matches")
+
+    def test_failing_program_keeps_the_previous_matches(self):
+        def fetch(next_date, season="2026"):
+            matches = [{"team": TEAM, "last": None, "next": {"date": next_date.isoformat()}}]
+            old = {"classes": [{"group": "Senioren", "title": "Klasse 1", "season": "2026", "matches": matches}]}
+            site = FakeSite()
+            site.add("Senioren", "Klasse 1", [row(1, TEAM, 3, w30=1)], program=OSError("time-out"), season=season)
+            with mock.patch.object(server, "http", site), mock.patch.object(server, "_standings", old), \
+                    mock.patch("builtins.print"):
+                return server.fetch_group("Senioren", server.PAGES[0][1])[0]["matches"] == matches
+        self.assertTrue(fetch(days(0)))
+        self.assertFalse(fetch(days(-1)), "a next match in the past is not shown")
+        self.assertFalse(fetch(days(0), season="2027"))
+
+    def test_error_answer_is_not_an_empty_class(self):
+        site = FakeSite()
+        site.add("Senioren", "Klasse 1", [row(1, TEAM, 3, w30=1)])
+        answer = lambda url, data=None: json.dumps({"error": "x"}) if data else site(url)
+        with mock.patch.object(server, "http", answer), self.assertRaises(KeyError):
+            server.fetch_group("Senioren", server.PAGES[0][1])
 
     def test_page_without_nonce_fails(self):
         site = FakeSite(nonce=None)
@@ -236,9 +256,20 @@ class FetchGroupTest(unittest.TestCase):
 
 class StandingsTest(unittest.TestCase):
     def setUp(self):
-        server._standings = None
+        cache = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, cache)
+        for name, value in {"CACHE_DIR": cache, "_standings": None, "_refreshed_at": None}.items():
+            patcher = mock.patch.object(server, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
         server._first_fetch_done.clear()
-        self.addCleanup(setattr, server, "_standings", None)
+
+    @staticmethod
+    def site(*groups):
+        site = FakeSite()
+        for group in groups:
+            site.add(group, "Klasse 1", [row(1, TEAM, 3, w30=1)])
+        return site
 
     def run_loop_once(self, site):
         with mock.patch.object(server, "http", site), \
@@ -265,7 +296,55 @@ class StandingsTest(unittest.TestCase):
         server._standings = old
         site = mock.Mock(side_effect=OSError("site down"))
         self.assertEqual(self.run_loop_once(site), 60)
-        self.assertIs(server.get_standings(), old)
+        self.assertEqual(server.get_standings(), {**old, "stale": True})
+
+    def test_long_outage_slows_down_until_the_next_success(self):
+        down, up = OSError("site down"), []
+        quick, slow = [60] * server.QUICK_RETRIES, server.CACHE_SECONDS
+        fetches = [down] * (server.QUICK_RETRIES + 2) + [up, up] + [down]
+        with mock.patch.object(server, "fetch_group", side_effect=fetches), \
+                mock.patch.object(server.time, "sleep", side_effect=[None] * (len(fetches) - 2) + [StopLoop]) as sleep, \
+                mock.patch("builtins.print"), self.assertRaises(StopLoop):
+            server.refresh_standings_forever()
+        self.assertEqual([c.args[0] for c in sleep.call_args_list], quick + [slow, slow] + [slow] + [60])
+
+    def test_vanished_group_keeps_old_standings_for_a_week(self):
+        self.run_loop_once(self.site("Senioren", "Junioren"))
+        both = server._standings
+        for remaining in ((), ("Senioren",)):
+            self.assertEqual(self.run_loop_once(self.site(*remaining)), 60)
+            self.assertIs(server._standings, both)
+        both["fetched"] -= server.KEEP_VANISHED_SECONDS + 1
+        self.assertEqual(self.run_loop_once(self.site("Senioren")), server.CACHE_SECONDS)
+        self.assertEqual([c["group"] for c in server._standings["classes"]], ["Senioren"])
+
+    def test_stale_after_a_few_hours(self):
+        self.run_loop_once(self.site("Senioren"))
+        self.assertFalse(server.get_standings()["stale"])
+        server._refreshed_at -= server.STALE_SECONDS + 1
+        self.assertTrue(server.get_standings()["stale"])
+
+    def test_standings_survive_a_restart(self):
+        self.run_loop_once(self.site("Senioren"))
+        before = server._standings
+        server._standings, server._refreshed_at = server.load_standings(), None
+        self.run_loop_once(mock.Mock(side_effect=OSError("no internet")))
+        self.assertEqual(server.get_standings(), {**before, "stale": True})
+        with mock.patch.object(server, "CLUB", "Andere club"):
+            self.assertIsNone(server.load_standings())
+
+    def test_unusable_saved_standings_are_ignored(self):
+        self.assertIsNone(server.load_standings())
+        for content in ("", "[]", "{}"):
+            with open(server.standings_file(), "w") as f:
+                f.write(content)
+            with mock.patch("builtins.print"):
+                self.assertIsNone(server.load_standings())
+
+    def test_full_disk_does_not_stop_the_refresh(self):
+        with mock.patch.object(server.os, "replace", side_effect=OSError("disk full")):
+            self.assertEqual(self.run_loop_once(self.site("Senioren")), server.CACHE_SECONDS)
+        self.assertFalse(server.get_standings()["stale"])
 
     def test_first_refresh_failing_gives_an_error(self):
         self.run_loop_once(mock.Mock(side_effect=OSError("site down")))
@@ -496,6 +575,25 @@ class HandlerTest(unittest.TestCase):
         self.assertEqual(status, 200)
         json.loads(body)
         self.assertEqual(self.get("/server.py")[0], 404, "only the web folder is served")
+
+
+@unittest.skipIf(sys.platform == "win32", "kiosk.sh draait alleen op Linux")
+class KioskTest(unittest.TestCase):
+    def test_restarts_after_a_crash_but_not_after_closing(self):
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp)
+        log = os.path.join(tmp, "log")
+        for name, script in {"curl": "exit 0", "sleep": "exit 0",
+                             "chromium-browser": f'echo x >> "{log}"; [ $(wc -l < "{log}") -ge 3 ]'}.items():
+            path = os.path.join(tmp, name)
+            with open(path, "w") as f:
+                f.write(f"#!/bin/bash\n{script}\n")
+            os.chmod(path, 0o755)
+        kiosk = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "kiosk.sh")
+        env = {**os.environ, "PATH": tmp + os.pathsep + os.environ["PATH"]}
+        subprocess.run(["bash", kiosk], env=env, check=True, timeout=20)
+        with open(log) as f:
+            self.assertEqual(len(f.readlines()), 3)
 
 
 class ConfigFilesTest(unittest.TestCase):

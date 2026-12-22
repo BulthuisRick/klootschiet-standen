@@ -156,6 +156,14 @@ class PageTest(unittest.TestCase):
         self.assertShows("Bijgewerkt 17-12-2026 10:00", dom)
         self.assertShows('<img class="logo"', dom)
 
+    def test_stale_standings_are_marked_until_fresh(self):
+        self.assertHides("Niet actueel", self.page())
+        stale = {**standings(), "stale": True}
+        self.standings.return_value = stale
+        self.assertShows('<div class="updated stale" id="updated">⚠ Niet actueel · bijgewerkt 17-12-2026', self.page())
+        self.standings.side_effect = [stale, standings()]
+        self.assertHides("Niet actueel", self.page(seconds=62), "retried after a minute instead of ten")
+
     def test_version_in_footer(self):
         self.assertShows('<div class="version" id="version">v0.4</div>', self.page())
 

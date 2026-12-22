@@ -15,6 +15,7 @@
     --accent-text: #ffffff;
     --highlight: #77e06d;
     --down: #ff7b7b;
+    --stale: #ffa033;
     --slide-seconds: 15s;
     --banner-height: 10vh;
     --accent-row: rgba(0, 113, 40, .75);
@@ -74,6 +75,7 @@
   .progress div { height: 100%; width: 0; background: var(--muted); }
   .progress div.run { width: 100%; transition: width var(--slide-seconds) linear; }
   .updated, .version { font-size: 1.8vh; color: var(--muted); white-space: nowrap; }
+  .updated.stale { color: var(--stale); font-weight: 700; }
   .version { opacity: .6; }
 
   .banner { flex-shrink: 0; height: var(--banner-height); overflow: hidden;
@@ -184,7 +186,9 @@ function renderMatchesSlide(classes) {
 
 function render(data) {
   document.getElementById("club").textContent = "Klootschieten · " + data.club;
-  document.getElementById("updated").textContent = "Bijgewerkt " + data.updated;
+  const updated = document.getElementById("updated");
+  updated.textContent = (data.stale ? "⚠ Niet actueel · bijgewerkt " : "Bijgewerkt ") + data.updated;
+  updated.classList.toggle("stale", Boolean(data.stale));
   if (!data.classes.length) {
     slidesEl.innerHTML = `<div class="message">Geen standen gevonden voor ${esc(data.club)}.</div>`;
     dotsEl.innerHTML = "";
@@ -258,6 +262,7 @@ function withOpacity(hex, opacity) {
 }
 
 async function load() {
+  let retryMinutes = REFRESH_MINUTES;
   try {
     const res = await fetch("/api/standings", { cache: "no-store" });
     const data = await res.json();
@@ -266,13 +271,14 @@ async function load() {
       lastData = data;
       render(data);
     }
+    if (data.stale) retryMinutes = 1;
   } catch (e) {
     console.error(e);
     if (!lastData) slidesEl.innerHTML = `<div class="message">Standen konden niet worden opgehaald.<br>Nieuwe poging over 1 minuut…</div>`;
     setTimeout(load, 60 * 1000);
     return;
   }
-  setTimeout(load, REFRESH_MINUTES * 60 * 1000);
+  setTimeout(load, retryMinutes * 60 * 1000);
 }
 
 const BANNER_SPEED = Number(params.get("bannerspeed") || 120);

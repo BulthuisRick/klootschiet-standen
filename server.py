@@ -39,6 +39,9 @@ NEWS_MAX_DAYS = int(os.environ.get("KL_NEWS_DAYS", "90"))
 HERE = os.path.dirname(os.path.abspath(__file__))
 CACHE_DIR = os.path.join(HERE, "cache")
 IMAGE_RETRY_SECONDS = 300
+QUICK_RETRIES = 5
+STALE_SECONDS = 3 * 3600
+KEEP_VANISHED_SECONDS = 7 * 86400
 # Downloaded at runtime rather than committed: the images belong to the club, the repo is public.
 IMAGES = {"/background": ("background", BACKGROUND_URL), "/logo": ("logo", LOGO_URL)}
 IMAGE_TYPES = [
@@ -88,6 +91,8 @@ TABLE_RE = re.compile(
 NONCE_RE = re.compile(r'var rcm = \{.*?"nonce":"([a-f0-9]+)"')
 
 _standings = None
+# Monotonic, because a Pi has no clock battery: after a reboot without internet the date is wrong.
+_refreshed_at = None
 _first_fetch_done = threading.Event()
 _news_cache = {"time": 0.0, "data": []}
 _news_lock = threading.Lock()
@@ -119,7 +124,7 @@ def fetch_program(nonce, season, competition):
         "length": 1000,
     }))
     matches = []
-    for r in result.get("data", []):
+    for r in result["data"]:
         home_score, away_score = int(r[4] or 0), int(r[5] or 0)
         matches.append({
             "date": parse_date(r[1]),
@@ -188,6 +193,15 @@ def club_matches(rows, matches):
     return result
 
 
+def previous_matches(group, title, season):
+    """The matches from the last good fetch, unless a match that was still to come has passed since."""
+    today = datetime.date.today().isoformat()
+    for c in (_standings or {}).get("classes", []):
+        if (c["group"], c["title"], c["season"]) == (group, title, season):
+            return [m for m in c["matches"] if not m["next"] or m["next"]["date"] >= today]
+    return []
+
+
 def fetch_group(group, url):
     page = http(url)
     nonce_match = NONCE_RE.search(page)
@@ -212,40 +226,88 @@ def fetch_group(group, url):
                 "w30": r[4], "w21": r[5], "l12": r[6], "l03": r[7],
                 "club": html.unescape(str(r[1])).lower().startswith(CLUB.lower()),
             }
-            for r in result.get("data", [])
+            for r in result["data"]
         ]
         if any(r["club"] for r in rows):
             title = html.unescape(title.strip())
-            matches = []
             try:
-                matches = fetch_program(nonce, season, competition)
-                add_movement(rows, matches)
+                program = fetch_program(nonce, season, competition)
+                add_movement(rows, program)
+                matches = club_matches(rows, program)
             except Exception as e:
+                matches = previous_matches(group, title, season)
                 print(f"Programma {title} niet opgehaald: {e}", flush=True)
             classes.append({
                 "group": group,
                 "title": title,
                 "season": season,
                 "rows": rows,
-                "matches": club_matches(rows, matches),
+                "matches": matches,
             })
     return classes
 
 
+def check_nothing_vanished(classes):
+    """A changed site looks like a page without classes; only believe that once it has lasted a while."""
+    if _standings is None or time.time() - _standings["fetched"] > KEEP_VANISHED_SECONDS:
+        return
+    vanished = {c["group"] for c in _standings["classes"]} - {c["group"] for c in classes}
+    if vanished:
+        raise RuntimeError(f"Geen klassen meer gevonden voor {', '.join(sorted(vanished))}")
+
+
+def standings_file():
+    return os.path.join(CACHE_DIR, "standings.json")
+
+
+def save_standings(standings):
+    try:
+        os.makedirs(CACHE_DIR, exist_ok=True)
+        with open(standings_file() + ".tmp", "w", encoding="utf-8") as f:
+            json.dump(standings, f)
+        os.replace(standings_file() + ".tmp", standings_file())
+    except OSError as e:
+        print(f"Standen niet bewaard: {e}", flush=True)
+
+
+def load_standings():
+    """The standings from before a restart, or None."""
+    try:
+        with open(standings_file(), encoding="utf-8") as f:
+            standings = json.load(f)
+        return standings if standings["club"] == CLUB else None
+    except FileNotFoundError:
+        return None
+    except Exception as e:
+        print(f"Bewaarde standen onleesbaar: {e}", flush=True)
+        return None
+
+
 def refresh_standings_forever():
     """Fetches in the background, so a page request never waits for nkbuitslagen.nl."""
-    global _standings
+    global _standings, _refreshed_at
+    failures = 0
     while True:
         try:
             classes = []
             for group, url in PAGES:
                 classes.extend(fetch_group(group, url))
-            _standings = {"club": CLUB, "updated": time.strftime("%d-%m-%Y %H:%M"), "classes": classes}
+            check_nothing_vanished(classes)
+            _standings = {
+                "club": CLUB,
+                "updated": time.strftime("%d-%m-%Y %H:%M"),
+                "fetched": time.time(),
+                "classes": classes,
+            }
+            _refreshed_at = time.monotonic()
+            save_standings(_standings)
+            failures = 0
             delay = CACHE_SECONDS
         except Exception as e:
             # The last good standings stay on screen while the site is briefly unreachable.
-            print(f"Ophalen mislukt, nieuwe poging over 1 minuut: {e}", flush=True)
-            delay = 60
+            failures += 1
+            delay = 60 if failures <= QUICK_RETRIES else CACHE_SECONDS
+            print(f"Ophalen mislukt, nieuwe poging over {delay} seconden: {e}", flush=True)
         _first_fetch_done.set()
         time.sleep(delay)
 
@@ -254,7 +316,8 @@ def get_standings():
     _first_fetch_done.wait(timeout=60)
     if _standings is None:
         raise RuntimeError("De standen konden (nog) niet worden opgehaald")
-    return _standings
+    stale = _refreshed_at is None or time.monotonic() - _refreshed_at > STALE_SECONDS
+    return {**_standings, "stale": stale}
 
 
 def get_news():
@@ -368,5 +431,6 @@ class Handler(SimpleHTTPRequestHandler):
 
 if __name__ == "__main__":
     print(f"Diashow voor '{CLUB}' op http://localhost:{PORT}", flush=True)
+    _standings = load_standings()
     threading.Thread(target=refresh_standings_forever, daemon=True).start()
     ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()
