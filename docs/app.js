@@ -62,7 +62,7 @@ async function openChange() {
 
 async function readForChange() {
   // Checked before reading main: a change merged in between is then already in the list.
-  if (await openChange()) throw new Error("Er loopt nog een andere wijziging. Probeer het over een paar minuten opnieuw.");
+  if (await openChange()) throw new Error("Er loopt nog een andere wijziging. Probeer het over een paar minuten opnieuw. Blijft dit staan, ververs dan de pagina.");
   return readSponsors();
 }
 
