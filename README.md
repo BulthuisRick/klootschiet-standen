@@ -9,6 +9,9 @@ Fullscreen diashow met de standen van alle teams van **De Toekomst** (senioren e
   2. Per klasse doet hij een POST naar `wp-admin/admin-ajax.php` met `action=rcm_get_states_table`, die JSON teruggeeft.
   3. Hij houdt alleen de klassen waarin een team staat waarvan de naam begint met `KL_CLUB`.
 - De server haalt de standen op de achtergrond elke 10 minuten op, zodat de pagina nooit hoeft te wachten. Lukt het ophalen niet, dan blijven de laatste standen staan en probeert hij het na 1 minuut opnieuw.
+  Dat geldt ook als alle klassen van senioren of junioren ineens weg zijn (de site is dan waarschijnlijk veranderd); pas na 7 dagen neemt hij dat over.
+- De laatste standen staan ook in `cache/standings.json`, zodat er na een herstart zonder internet toch iets op de tv staat.
+- Zijn de standen ouder dan 3 uur, of komen ze na een herstart nog uit `cache/`, dan staat er rechtsonder in oranje "Niet actueel".
 - `web/index.html` toont eerst één dia met per team de vorige uitslag en de volgende wedstrijd, en daarna elke klasse als dia, met jullie team gemarkeerd.
 - De wedstrijden komen uit het programma van elke klasse (`action=rcm_get_program_table`, zelfde nonce).
 - De pijltjes ▲▼ in de stand tonen hoeveel plaatsen een team is gestegen of gezakt sinds de vorige speeldag.
@@ -146,6 +149,9 @@ Zet ook in `sudo raspi-config`:
 Is je gebruiker niet `pi`? Pas dan `User=` en de paden in de `.service`-bestanden en het autostart-bestand aan.
 
 > Nieuwere Raspberry Pi OS-versies (Bookworm met labwc/Wayland) lezen `~/.config/autostart` ook. Start de diashow niet, zet dan `/home/pi/klootschiet-standen/kiosk.sh &` in `~/.config/labwc/autostart`.
+
+Crasht Chromium, dan start `kiosk.sh` hem na 5 seconden opnieuw. Sluit je hem zelf af (Alt+F4), dan blijft hij dicht.
+Een wijziging in `kiosk.sh` werkt pas na een herstart van de Pi.
 
 ## Automatisch updaten
 
