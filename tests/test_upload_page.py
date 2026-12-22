@@ -1,4 +1,7 @@
-"""Runs docs/index.html (the page to manage ads) in headless Chrome against a fake GitHub API."""
+"""Runs docs/index.html (the page to manage ads) in headless Chrome against a fake GitHub API.
+
+Runs in real time: Chrome's virtual time can run out while an image is still being decoded.
+"""
 import base64
 import datetime
 import json
@@ -35,6 +38,18 @@ ADD = WHEN_READY % """
   document.getElementById("text").value = "Café <Bal>";
   document.getElementById("add").click();
 """ % base64.b64encode(test_page.PNG).decode()
+
+
+# Sends the page to the test once it shows the text and is no longer busy, or after 20 seconds.
+REPORT = """
+const started = Date.now();
+const report = setInterval(() => {
+  const idle = !document.getElementById("add").disabled || !document.getElementById("cancel").hidden;
+  if (!(idle && document.body.innerText.includes(%s)) && Date.now() - started < 20000) return;
+  clearInterval(report);
+  fetch("/done", { method: "POST", body: JSON.stringify(document.documentElement.outerHTML) });
+}, 50);
+"""
 
 
 def click(selector, times):
@@ -92,12 +107,19 @@ class UploadPageTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
         self.github = github = FakeGitHub()
         self.files = files = {}
+        self.dom = ""
+        self.done = threading.Event()
+        test = self
 
         class Handler(BaseHTTPRequestHandler):
             def handle_any(self):
                 length = int(self.headers.get("Content-Length") or 0)
                 body = json.loads(self.rfile.read(length)) if length else None
-                if self.path.startswith(REPO):
+                if self.path == "/done":
+                    test.dom = body
+                    test.done.set()
+                    data, mime = "", "text/plain"
+                elif self.path.startswith(REPO):
                     github.tokens.add(self.headers["Authorization"])
                     data, mime = json.dumps(github.answer(self.command, self.path[len(REPO):], body)), "application/json"
                 elif self.path in files:
@@ -120,39 +142,44 @@ class UploadPageTest(unittest.TestCase):
         self.addCleanup(self.httpd.server_close)
         self.addCleanup(self.httpd.shutdown)
 
-    def page(self, script="", login=True, seconds=40):
+    def page(self, until, script="", login=True):
         url = f"http://127.0.0.1:{self.httpd.server_port}"
         for name in ("index.html", "app.js"):
             with open(os.path.join(test_page.ROOT, "docs", name), encoding="utf-8") as f:
-                self.files["/" + name] = f.read().replace("https://api.github.com", url)
+                self.files["/" + name] = f.read().replace("https://api.github.com", url).replace(
+                    "POLL_SECONDS = 10", "POLL_SECONDS = 0.1")
         self.files["/index.html"] = self.files["/index.html"].replace(
             '<script src="app.js">', '<script src="before.js"></script><script src="app.js">').replace(
             "</body>", '<script src="after.js"></script></body>')
         self.files["/before.js"] = LOGIN if login else ""
-        self.files["/after.js"] = script
+        self.files["/after.js"] = script + REPORT % json.dumps(until)
         cmd = [test_page.BROWSER, "--headless", "--disable-gpu", "--no-first-run", "--no-default-browser-check",
-               f"--user-data-dir={tempfile.mkdtemp(dir=self.tmp)}", f"--virtual-time-budget={seconds * 1000}",
-               "--dump-dom", url + "/index.html"]
+               "--remote-debugging-port=0", f"--user-data-dir={tempfile.mkdtemp(dir=self.tmp)}", url + "/index.html"]
         if sys.platform.startswith("linux"):
             cmd.insert(1, "--no-sandbox")
-        return subprocess.run(cmd, capture_output=True, timeout=120).stdout.decode("utf-8")
+        with subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as chrome:
+            try:
+                self.assertTrue(self.done.wait(60), "Chrome heeft de pagina niet teruggestuurd")
+            finally:
+                chrome.kill()
+        return self.dom
 
     def test_without_token_only_the_setup_is_shown(self):
-        dom = self.page(login=False, seconds=2)
+        dom = self.page("Eenmalig instellen", login=False)
         self.assertIn('<section id="login">', dom)
         self.assertIn('<div id="app" hidden="">', dom)
         self.assertEqual(self.github.calls, [])
 
     def test_login_keeps_the_token_and_opens_the_page(self):
-        dom = self.page("""
+        dom = self.page("Jansen", """
           document.getElementById("token").value = " geheim ";
-          document.querySelector("#loginForm button").click();""", login=False, seconds=5)
+          document.querySelector("#loginForm button").click();""", login=False)
         self.assertIn('<section id="login" hidden="">', dom)
         self.assertIn("Jansen", dom)
         self.assertEqual(self.github.tokens, {"Bearer geheim"})
 
     def test_add(self):
-        dom = self.page(ADD)
+        dom = self.page("Klaar!", ADD)
         self.assertIn("Klaar!", dom)
         added = self.github.sponsors[-1]
         today = datetime.date.today()
@@ -166,22 +193,22 @@ class UploadPageTest(unittest.TestCase):
         self.assertIn("Café &lt;Bal&gt;", dom)
 
     def test_remove_also_deletes_the_image(self):
-        self.assertIn("Klaar!", self.page(click("#list .plain", 2)))
+        self.assertIn("Klaar!", self.page("Klaar!", click("#list .plain", 2)))
         self.assertEqual(self.github.sponsors, [NEWS])
         self.assertEqual((self.github.tree[1]["path"], self.github.tree[1]["sha"]), ("web/logos/jansen.png", None))
 
     def test_remove_asks_first(self):
-        self.assertIn("Zeker weten?", self.page(click("#list .plain", 1)))
+        self.assertIn("Zeker weten?", self.page("Zeker weten?", click("#list .plain", 1)))
         self.assertIsNone(self.github.pull)
 
     def test_extend_by_a_year(self):
-        self.assertIn("Klaar!", self.page(click("#list .extend", 2)))
+        self.assertIn("Klaar!", self.page("Klaar!", click("#list .extend", 2)))
         self.assertEqual(self.github.sponsors, [NEWS, {**JANSEN, "until": "2100-05-01"}])
 
     def test_add_without_end_date(self):
         script = ADD.replace('document.getElementById("add").click();',
                              'document.getElementById("noEnd").click(); document.getElementById("add").click();')
-        self.assertIn("Klaar!", self.page(script))
+        self.assertIn("Klaar!", self.page("Klaar!", script))
         self.assertEqual(self.github.sponsors[-1]["from"], datetime.date.today().isoformat())
         self.assertNotIn("until", self.github.sponsors[-1])
 
@@ -191,18 +218,18 @@ class UploadPageTest(unittest.TestCase):
           button.click();
           document.querySelector("#list input[type=checkbox]").click();
           button.click();"""
-        self.assertIn("Klaar!", self.page(script))
+        self.assertIn("Klaar!", self.page("Klaar!", script))
         self.assertEqual(self.github.sponsors[1], {k: v for k, v in JANSEN.items() if k != "until"})
 
     def test_failed_check_is_not_merged(self):
         self.github.conclusion = "failure"
-        dom = self.page(click("#list .extend", 2))
+        dom = self.page("De controle is mislukt.", click("#list .extend", 2))
         self.assertIn("De controle is mislukt.", dom)
         self.assertFalse(self.github.merged)
 
     def test_cancel_after_a_failed_check(self):
         self.github.conclusion = "failure"
-        dom = self.page(click("#list .extend", 2) + """
+        dom = self.page("De wijziging is geannuleerd.", click("#list .extend", 2) + """
           const failed = setInterval(() => {
             const cancel = document.getElementById("cancel");
             if (cancel.hidden) return;
@@ -216,17 +243,17 @@ class UploadPageTest(unittest.TestCase):
 
     def test_continues_with_an_unfinished_change(self):
         self.github.open_pulls = [FakeGitHub.make_pull("Oud", "reclame-op-tv-1")]
-        self.assertIn("Klaar!", self.page())
+        self.assertIn("Klaar!", self.page("Klaar!"))
         self.assertTrue(self.github.merged)
 
     def test_waits_for_a_change_made_on_another_device(self):
         self.github.opened_elsewhere = [FakeGitHub.make_pull("Telefoon", "reclame-op-tv-1")]
-        self.assertIn("Er loopt nog een andere wijziging.", self.page(ADD))
+        self.assertIn("Er loopt nog een andere wijziging.", self.page("Er loopt nog een andere wijziging.", ADD))
         self.assertIsNone(self.github.pull)
 
     def test_never_merges_a_pull_request_from_a_fork(self):
         self.github.open_pulls = [FakeGitHub.make_pull("Vreemd", "reclame-op-tv-1", repo="iemand/klootschiet-standen")]
-        self.page()
+        self.page("Jansen")
         self.assertFalse(self.github.merged)
 
 
