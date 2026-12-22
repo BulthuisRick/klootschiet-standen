@@ -54,6 +54,18 @@ async function readSponsors() {
   return { head, sponsors: JSON.parse(json) };
 }
 
+async function openChange() {
+  const open = await api("GET", "/pulls?state=open&base=main&per_page=100");
+  // Anyone can open a PR from a fork with this branch name; those must never be merged from here.
+  return open.find(p => p.head.repo?.full_name === REPO && p.head.ref.startsWith(BRANCH_PREFIX));
+}
+
+async function readForChange() {
+  // Checked before reading main: a change merged in between is then already in the list.
+  if (await openChange()) throw new Error("Er loopt nog een andere wijziging. Probeer het over een paar minuten opnieuw.");
+  return readSponsors();
+}
+
 function yearAfter(date) {
   return isoDate(new Date(date.getFullYear() + 1, date.getMonth(), date.getDate()));
 }
@@ -184,7 +196,7 @@ async function add() {
   const files = [];
   const entry = {};
   const png = file && await toPng(file);
-  const { head, sponsors } = await readSponsors();
+  const { head, sponsors } = await readForChange();
   if (png) {
     const blob = await api("POST", "/git/blobs", { content: png, encoding: "base64" });
     entry.logo = `logos/${slug(text || file.name.replace(/\.[^.]*$/, ""))}-${Date.now()}.png`;
@@ -198,7 +210,7 @@ async function add() {
 }
 
 async function find(sponsor) {
-  const { head, sponsors } = await readSponsors();
+  const { head, sponsors } = await readForChange();
   const index = sponsors.findIndex(s => JSON.stringify(s) === JSON.stringify(sponsor));
   if (index < 0) throw new Error("Deze reclame staat niet meer in de lijst. Ververs de pagina.");
   return { head, sponsors, index };
@@ -294,9 +306,7 @@ async function start() {
   resetForm();
   await run(async () => {
     await showList();
-    const open = await api("GET", "/pulls?state=open&base=main&per_page=100");
-    // Anyone can open a PR from a fork with this branch name; those must never be merged from here.
-    const pr = open.find(p => p.head.repo?.full_name === REPO && p.head.ref.startsWith(BRANCH_PREFIX));
+    const pr = await openChange();
     if (pr) await follow(pr);
   });
 }

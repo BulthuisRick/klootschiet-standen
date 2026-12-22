@@ -46,6 +46,7 @@ class FakeGitHub:
         self.sponsors = [NEWS, JANSEN]
         self.conclusion = "success"
         self.open_pulls = []
+        self.opened_elsewhere = []
         self.calls = []
         self.tree = None
         self.pull = None
@@ -69,7 +70,8 @@ class FakeGitHub:
             if self.tree:
                 self.sponsors = json.loads(self.tree[0]["content"])
         if route == ("GET", "/pulls"):
-            return self.open_pulls
+            answer, self.open_pulls = self.open_pulls, self.open_pulls + self.opened_elsewhere
+            return answer
         if method == "GET" and path.startswith("/pulls/"):
             return {"merged": self.merged, "state": "open"}
         if route == ("GET", "/actions/runs"):
@@ -192,6 +194,11 @@ class UploadPageTest(unittest.TestCase):
         self.github.open_pulls = [FakeGitHub.make_pull("Oud", "reclame-op-tv-1")]
         self.assertIn("Klaar!", self.page())
         self.assertTrue(self.github.merged)
+
+    def test_waits_for_a_change_made_on_another_device(self):
+        self.github.opened_elsewhere = [FakeGitHub.make_pull("Telefoon", "reclame-op-tv-1")]
+        self.assertIn("Er loopt nog een andere wijziging.", self.page(ADD))
+        self.assertIsNone(self.github.pull)
 
     def test_never_merges_a_pull_request_from_a_fork(self):
         self.github.open_pulls = [FakeGitHub.make_pull("Vreemd", "reclame-op-tv-1", repo="iemand/klootschiet-standen")]
