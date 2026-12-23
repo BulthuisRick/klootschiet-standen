@@ -131,7 +131,7 @@ python3 -m unittest discover -s tests      # Windows: py -m unittest discover -s
 - Ook `web/config.json` en `web/sponsors.json` worden gecontroleerd, zodat een tikfout niet ongemerkt op de tv komt.
 - Er is niets extra's nodig: alleen Python en een browser.
 
-GitHub draait de tests bij elke push (zie het tabblad *Actions*). Een rode test wordt wel naar de Pi gehaald: kijk dus na het pushen even of de tests groen zijn.
+GitHub draait de tests bij elke pull request en na elke merge in `main` (zie het tabblad *Actions*). `main` is beveiligd: alleen een pull request met een groene `test` kan erin. Kijk na de merge of de tests op `main` ook groen zijn: de Pi haalt `main` altijd op.
 
 ## Installeren op de Raspberry Pi (Raspberry Pi OS met desktop)
 
@@ -166,7 +166,8 @@ Is je gebruiker niet `pi`? Pas dan `User=` en de paden in de `.service`-bestande
 
 > Nieuwere Raspberry Pi OS-versies (Bookworm met labwc/Wayland) lezen `~/.config/autostart` ook. Start de diashow niet, zet dan `/home/pi/klootschiet-standen/kiosk.sh &` in `~/.config/labwc/autostart`.
 
-Crasht Chromium, dan start `kiosk.sh` hem na 5 seconden opnieuw. Sluit je hem zelf af (Alt+F4), dan blijft hij dicht.
+Crasht Chromium, dan start `kiosk.sh` hem na 5 seconden opnieuw. Loopt alleen de pagina vast ("Aw, Snap"), dan herstart hij Chromium na ongeveer 5 minuten: de pagina meldt zich elke minuut bij de server, en `/api/page-alive` geeft een 503 als dat uitblijft.
+Sluit je hem zelf af (Alt+F4), dan blijft hij dicht.
 Een wijziging in `kiosk.sh` werkt pas na een herstart van de Pi.
 
 ## Automatisch updaten
@@ -176,7 +177,7 @@ als er op GitHub iets nieuws staat, haalt hij dat op en herstart hij de server.
 De pagina controleert elke minuut of de server een nieuwe versie draait en herlaadt zich dan vanzelf, zodat ook een nieuwe `index.html` meteen op het scherm komt.
 Daarnaast herlaadt de pagina zich elke 6 uur (`reload` in de URL), zodat de browser fris blijft.
 
-Dus: reclame of code aanpassen = op je pc wijzigen, committen en pushen. Binnen een kwartier staat het op de Pi.
+Dus: code aanpassen = een branch maken, pushen, een pull request openen en die mergen zodra de tests groen zijn. Reclame aanpassen kan via de [reclamepagina](#via-de-reclamepagina). Binnen een kwartier na de merge staat het op de Pi.
 
 > Lokale wijzigingen op de Pi worden bij een update overschreven: GitHub is leidend.
 
