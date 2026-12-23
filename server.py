@@ -42,6 +42,8 @@ IMAGE_RETRY_SECONDS = 300
 QUICK_RETRIES = 5
 STALE_SECONDS = 3 * 3600
 KEEP_VANISHED_SECONDS = 7 * 86400
+# The page asks for the version every minute.
+PAGE_SILENT_SECONDS = 300
 # Downloaded at runtime rather than committed: the images belong to the club, the repo is public.
 IMAGES = {"/background": ("background", BACKGROUND_URL), "/logo": ("logo", LOGO_URL)}
 IMAGE_TYPES = [
@@ -94,6 +96,7 @@ _standings = None
 # Monotonic, because a Pi has no clock battery: after a reboot without internet the date is wrong.
 _refreshed_at = None
 _first_fetch_done = threading.Event()
+_page_seen_at = time.monotonic()
 _news_cache = {"time": 0.0, "data": []}
 _news_lock = threading.Lock()
 _image_locks = {path: threading.Lock() for path in IMAGES}
@@ -320,6 +323,10 @@ def get_standings():
     return {**_standings, "stale": stale}
 
 
+def page_alive():
+    return time.monotonic() - _page_seen_at <= PAGE_SILENT_SECONDS
+
+
 def get_news():
     """Recent news titles from the club site; old news is left out so the banner never looks stale."""
     with _news_lock:
@@ -381,6 +388,7 @@ class Handler(SimpleHTTPRequestHandler):
         super().__init__(*args, directory=os.path.join(HERE, "web"), **kwargs)
 
     def do_GET(self):
+        global _page_seen_at
         if self.path.startswith("/api/standings"):
             try:
                 body = json.dumps(get_standings()).encode()
@@ -393,7 +401,16 @@ class Handler(SimpleHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
+        if self.path.startswith("/api/page-alive"):
+            self.send_response(200 if page_alive() else 503)
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         if self.path.startswith("/api/version"):
+            # Someone watching along on another device says nothing about the TV.
+            if self.client_address[0] == "127.0.0.1":
+                _page_seen_at = time.monotonic()
             body = json.dumps({"version": VERSION, "label": VERSION_LABEL}).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json; charset=utf-8")

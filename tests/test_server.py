@@ -555,6 +555,24 @@ class HandlerTest(unittest.TestCase):
         self.assertEqual((status, json.loads(body)), (200, {"version": "abc123", "label": "0.4"}))
         self.assertEqual(headers["Cache-Control"], "no-store")
 
+    def test_page_alive_until_the_page_goes_silent(self):
+        silent = time.monotonic() - server.PAGE_SILENT_SECONDS - 1
+        with mock.patch.object(server, "_page_seen_at", silent):
+            self.assertEqual(self.get("/api/page-alive")[0], 503)
+            self.get("/")
+            self.assertEqual(self.get("/api/page-alive")[0], 503, "only the version check is a sign of life")
+            self.get("/api/version")
+            self.assertEqual(self.get("/api/page-alive")[0], 200)
+
+    def test_other_devices_do_not_count_as_the_tv(self):
+        silent = time.monotonic() - server.PAGE_SILENT_SECONDS - 1
+        with mock.patch.object(server, "_page_seen_at", silent):
+            handler = server.Handler.__new__(server.Handler)
+            handler.path, handler.client_address = "/api/version", ("192.168.1.20", 5000)
+            handler.request_version, handler.requestline, handler.wfile = "HTTP/1.1", "", mock.MagicMock()
+            handler.do_GET()
+            self.assertFalse(server.page_alive())
+
     def test_image(self):
         with mock.patch.object(server, "get_image", return_value=b"\x89PNGdata"):
             status, headers, body = self.get("/logo?v=2")
@@ -579,21 +597,31 @@ class HandlerTest(unittest.TestCase):
 
 @unittest.skipIf(sys.platform == "win32", "kiosk.sh draait alleen op Linux")
 class KioskTest(unittest.TestCase):
-    def test_restarts_after_a_crash_but_not_after_closing(self):
+    def run_kiosk(self, curl, browser):
+        """Runs kiosk.sh with fake commands and returns how often the browser was started."""
         tmp = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, tmp)
         log = os.path.join(tmp, "log")
-        for name, script in {"curl": "exit 0", "sleep": "exit 0",
-                             "chromium-browser": f'echo x >> "{log}"; [ $(wc -l < "{log}") -ge 3 ]'}.items():
+        for name, script in {"curl": curl, "sleep": "exit 0",
+                             "chromium-browser": 'echo x >> "$LOG"\n' + browser}.items():
             path = os.path.join(tmp, name)
             with open(path, "w") as f:
                 f.write(f"#!/bin/bash\n{script}\n")
             os.chmod(path, 0o755)
         kiosk = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "kiosk.sh")
-        env = {**os.environ, "PATH": tmp + os.pathsep + os.environ["PATH"]}
+        env = {**os.environ, "LOG": log, "PATH": tmp + os.pathsep + os.environ["PATH"]}
         subprocess.run(["bash", kiosk], env=env, check=True, timeout=20)
         with open(log) as f:
-            self.assertEqual(len(f.readlines()), 3)
+            return len(f.readlines())
+
+    def test_restarts_after_a_crash_but_not_after_closing(self):
+        self.assertEqual(self.run_kiosk("exit 0", '[ $(wc -l < "$LOG") -ge 3 ]'), 3)
+
+    def test_restarts_a_browser_whose_page_hangs(self):
+        curl = '[[ "$*" == *page-alive* ]] && [ $(wc -l < "$LOG") = 1 ] && echo 503; exit 0'
+        # Exits 0 when killed, like closing it yourself, and must still come back.
+        browser = '[ $(wc -l < "$LOG") -ge 2 ] && exit 0\ntrap "exit 0" TERM\nwhile true; do /bin/sleep 0.05; done'
+        self.assertEqual(self.run_kiosk(curl, browser), 2)
 
 
 class ConfigFilesTest(unittest.TestCase):
