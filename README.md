@@ -131,7 +131,7 @@ python3 -m unittest discover -s tests      # Windows: py -m unittest discover -s
 - Ook `web/config.json` en `web/sponsors.json` worden gecontroleerd, zodat een tikfout niet ongemerkt op de tv komt.
 - Er is niets extra's nodig: alleen Python en een browser.
 
-GitHub draait de tests bij elke pull request en na elke merge in `main` (zie het tabblad *Actions*). `main` is beveiligd: alleen een pull request met een groene `test` kan erin, dus rode code komt niet op de Pi.
+GitHub draait de tests bij elke pull request en na elke merge in `main` (zie het tabblad *Actions*). `main` is beveiligd: alleen een pull request met een groene `test` kan erin. Kijk na de merge of de tests op `main` ook groen zijn: de Pi haalt `main` altijd op.
 
 ## Installeren op de Raspberry Pi (Raspberry Pi OS met desktop)
 
